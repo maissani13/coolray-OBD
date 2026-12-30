@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Coolray OBD</title>
+<style>
+:root{
+  --bg:#0b0f14;--panel:rgba(255,255,255,.045);--panel2:rgba(255,255,255,.08);--line:rgba(255,255,255,.1);
+  --ink:#eef4fa;--mute:#9aa9ba;--cyan:#22d3ee;--amber:#f59e0b;--green:#10b981;--red:#ef4444;
+  --ui:"Bahnschrift","DIN Alternate","Avenir Next",system-ui,sans-serif;
+  --num:ui-monospace,"SF Mono",SFMono-Regular,"Cascadia Mono",Consolas,Menlo,monospace;
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg);color:var(--ink);font:16px/1.45 var(--ui);-webkit-text-size-adjust:100%;color-scheme:dark}
+body{min-height:100dvh;padding:calc(74px + var(--st)) calc(14px + env(safe-area-inset-right,0px)) calc(84px + var(--sb)) calc(14px + env(safe-area-inset-left,0px));
+  overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+h2{font-size:22px;font-weight:600;line-height:1.2}
+h3{font-size:17px;font-weight:600}
+p{max-width:68ch}
+.mute{color:var(--mute)} .small{font-size:14px}
+.num,.hex{font-family:var(--num);font-variant-numeric:tabular-nums}
+.hex{overflow-wrap:anywhere}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);cursor:pointer;touch-action:manipulation}
+button:active{background:rgba(255,255,255,.18)}
+button:disabled{opacity:.45;cursor:default}
+button.go{background:var(--cyan);border-color:var(--cyan);color:#04171b;font-weight:600}
+button.bad{background:#b91c1c;border-color:#dc2626;color:#fff;font-weight:600}
+button[aria-pressed=true]{background:rgba(34,211,238,.16);border-color:var(--cyan);color:var(--cyan)}
+input:not([type=checkbox]):not([type=range]),select{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#121922}
+input[type=range]{width:100%;height:44px;accent-color:var(--cyan)}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--cyan);flex:none}
+label{display:block}
+label.check{display:flex;align-items:center;gap:12px;min-height:44px}
+label>span{display:block;color:var(--mute);font-size:14px;margin-bottom:4px}
+label.check>span{color:var(--ink);font-size:16px;margin:0}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row.head{justify-content:space-between;margin-bottom:14px}
+.stack{display:grid;gap:14px}
+.glass{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+
+/* status bar */
+#bar{position:fixed;z-index:5;inset:0 0 auto 0;display:flex;align-items:center;gap:10px;
+  padding:calc(8px + var(--st)) calc(14px + env(safe-area-inset-right,0px)) 8px calc(14px + env(safe-area-inset-left,0px));
+  background:rgba(11,15,20,.82);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+#bar .who{flex:1;min-width:0;line-height:1.2}
+#bar .top{display:flex;flex-wrap:wrap;gap:0 10px;align-items:center}
+#badge{display:flex;align-items:center;gap:8px;font-weight:600}
+#badge::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--mute);flex:none}
+#badge[data-s=live]::before{background:var(--green)}
+#badge[data-s=busy]::before{background:var(--cyan);animation:pulse 1s infinite alternate}
+#badge[data-s=noecu]::before{background:var(--amber)}
+@keyframes pulse{to{opacity:.25}}
+#proto{font-size:13px;color:var(--mute)}
+#hz{font-size:13px}
+#bar button{padding:0 12px;white-space:nowrap}
+#wake{width:44px;padding:0!important;display:grid;place-items:center}
+
+/* nav */
+#nav{position:fixed;z-index:5;inset:auto 0 0 0;display:grid;grid-template-columns:repeat(5,1fr);
+  padding:4px 6px calc(4px + var(--sb));background:rgba(11,15,20,.86);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid var(--line)}
+#nav button{min-height:56px;padding:4px 0;border:0;background:none;color:var(--mute);font-size:13px;display:grid;justify-items:center;align-content:center;gap:2px}
+#nav button[aria-current]{color:var(--cyan)}
+#nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{max-width:1180px;margin:0 auto}
+@media(min-width:900px){
+  #nav{inset:0 auto 0 0;width:190px;grid-template-columns:1fr;align-content:start;gap:4px;padding:calc(84px + var(--st)) 12px 12px;border:0;border-right:1px solid var(--line)}
+  #nav button{display:flex;justify-content:flex-start;align-items:center;gap:12px;padding:0 12px;min-height:48px;font-size:16px}
+  #nav button[aria-current]{background:rgba(34,211,238,.1)}
+  #bar{left:190px;padding-left:24px;padding-right:24px}
+  body{padding:calc(88px + var(--st)) 24px 32px 214px}
+}
+
+.seg{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -14px 14px;padding:3px 14px}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:none}
+
+#banner{border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.1);margin-bottom:14px;display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+#banner button{flex:none}
+
+/* dashboard */
+#gauges{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:10px}
+#gauges:empty{display:none}
+.gauge{text-align:center;min-width:0}
+.gauge svg{width:100%;max-width:380px;display:block;margin:0 auto}
+.gauge .trk{fill:none;stroke:rgba(255,255,255,.1);stroke-width:11}
+.gauge .fil{fill:none;stroke:var(--cyan);stroke-width:11}
+.gauge .red{fill:none;stroke:var(--red);stroke-width:3}
+.gauge line{stroke:var(--mute);stroke-width:1.5}
+.gauge text{fill:var(--mute);font:11px var(--num);text-anchor:middle;dominant-baseline:middle}
+.gauge text.v{fill:var(--ink);font-size:32px;font-weight:600;font-variant-numeric:tabular-nums}
+.gauge text.u{font:13px var(--ui)}
+.gauge .n{margin-top:-10px;font-size:15px}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px}
+.card{position:relative;padding:12px 14px 14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
+.card .n{font-size:14px;color:var(--mute);line-height:1.25}
+.card .val{margin:4px 0 10px;white-space:nowrap}
+.card .v{font:600 28px/1.1 var(--num);font-variant-numeric:tabular-nums}
+.card .v.txt{font-size:16px;white-space:normal}
+.card .u{color:var(--mute);font-size:14px;margin-left:4px}
+.track{position:relative;height:4px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden}
+.track i{position:absolute;top:0;bottom:0;background:var(--cyan);border-radius:2px}
+.flag{position:absolute;top:12px;right:14px;font-size:13px}
+[data-l="1"] .v{color:var(--amber);fill:var(--amber)!important} [data-l="1"] .flag{color:var(--amber)}
+[data-l="1"] .track i{background:var(--amber)} [data-l="1"] .fil{stroke:var(--amber)}
+[data-l="2"] .v{color:#ff7b7b;fill:#ff7b7b!important} [data-l="2"] .flag{color:#ff7b7b}
+[data-l="2"] .track i{background:var(--red)} [data-l="2"] .fil{stroke:var(--red)}
+.stale .val,.stale .fil,.stale text.v{opacity:.4}
+
+/* lists */
+.list{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.list>*{padding:12px 14px;border-top:1px solid var(--line)}
+.list>*:first-child{border-top:0}
+.pid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.pid .v{font:600 18px var(--num);font-variant-numeric:tabular-nums} .pid .v.txt{font-size:14px;white-space:normal;text-align:right;display:inline-block;max-width:46vw}
+.pid .val{text-align:right}.pid .u{color:var(--mute);font-size:14px;margin-left:4px}
+.pid .hex{font-size:13px;color:var(--mute)}
+.pid .acts{display:flex;gap:8px;justify-self:end}
+.pid .acts button{padding:0 12px;font-size:14px}
+.dtc{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:baseline}
+.dtc b{font:600 20px var(--num)}
+.kv{display:flex;justify-content:space-between;gap:16px;align-items:baseline}
+.kv>:last-child{text-align:right}
+.ok{color:#34d399}.warn{color:#fbbf24}.err{color:#ff8f8f}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:10px;text-align:left;border-top:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:400;border:0}
+td.num{white-space:nowrap;text-align:right} th.r{text-align:right}
+.scroll{overflow-x:auto}
+#chart{display:block;width:100%;touch-action:pan-y;cursor:crosshair}
+.chip{display:inline-flex;align-items:center;gap:8px}
+.chip i{width:12px;height:4px;border-radius:2px}
+#log{height:46dvh;min-height:220px;overflow:auto;font:13px/1.5 var(--num);background:#070a0e;border:1px solid var(--line);border-radius:12px;padding:10px;overflow-wrap:anywhere;white-space:pre-wrap}
+#log .tx{color:var(--cyan)}#log .rx{color:#d7e2ec}#log time{color:#7f8ea0;margin-right:8px}
+.form{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.form .wide{grid-column:1/-1}
+dialog{margin:auto;width:min(440px,calc(100vw - 32px));background:#141b24;color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:22px}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+dialog p{margin:10px 0 20px;white-space:pre-line}
+dialog .row button{flex:1;padding:0 8px}
+#toast{position:fixed;z-index:9;left:50%;bottom:calc(92px + var(--sb));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);padding:12px 18px;border-radius:12px;background:#243040;border:1px solid var(--line)}
+@media(min-width:900px){#gauges{grid-template-columns:repeat(2,minmax(0,380px));gap:32px}#cards{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}#toast{bottom:24px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<header id="bar">
+  <div class="who"><div class="top"><div id="badge" data-s="off" role="status">Not connected</div><div id="hz" class="num mute" aria-label="Polling rate"></div></div><div id="proto">2024 Geely Coolray SX11</div></div>
+  <button id="wake" aria-pressed="false" aria-label="Keep screen on" title="Keep screen on"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg></button>
+  <button id="quick">Connect</button>
+</header>
+<nav id="nav" aria-label="Sections">
+  <button data-tab="dash"><svg viewBox="0 0 24 24"><path d="M4 17a9 9 0 1 1 16 0M12 14l4-5"/></svg>Live</button>
+  <button data-tab="pids"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Sensors</button>
+  <button data-tab="diag"><svg viewBox="0 0 24 24"><path d="M12 4 3 19h18zM12 10v4M12 16.6v.1"/></svg>Faults</button>
+  <button data-tab="graph"><svg viewBox="0 0 24 24"><path d="M4 4v16h16M7 15l4-5 3 3 5-7"/></svg>Graph</button>
+  <button data-tab="tools"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 10l3 2.5L8 15M13 15h4"/></svg>Tools</button>
+</nav>
+
+<main>
+  <div id="banner" class="glass" role="note" hidden><p id="bannerText"></p><button id="bannerX">Dismiss</button></div>
+
+  <section id="t-dash">
+    <div id="connect" class="glass stack" style="margin-bottom:16px">
+      <div><h2>Connect to your Coolray</h2><p class="mute">Plug in the adapter and turn the ignition on.</p></div>
+      <p id="connErr" class="err" role="alert" hidden></p>
+      <div class="row">
+        <button class="go" data-conn="ble">Bluetooth adapter</button>
+        <button data-conn="serial">USB or COM port</button>
+        <button data-conn="sim">Try the simulator</button>
+      </div>
+      <label id="baudBox" style="max-width:220px"><span>COM port speed (baud)</span><select data-set="baud"><option>38400</option><option>115200</option><option>9600</option></select></label>
+    </div>
+    <div class="seg" id="views" role="group" aria-label="Dashboard view"></div>
+    <div id="gauges"></div><div id="cards"></div>
+  </section>
+
+  <section id="t-pids" hidden>
+    <div class="row head"><div><h2>Sensors</h2><p class="mute small" id="pidCount"></p></div><button id="rescan">Scan again</button></div>
+    <input id="pidFind" type="search" placeholder="Find a sensor or PID" aria-label="Find a sensor or PID" style="margin-bottom:12px">
+    <div class="list" id="pidList"></div>
+  </section>
+
+  <section id="t-diag" hidden>
+    <div class="seg" data-seg="diag"><button data-sub="dtc">Fault codes</button><button data-sub="ff">Freeze frame</button><button data-sub="im">Readiness</button><button data-sub="m6">Monitor tests</button></div>
+    <div id="s-dtc"></div><div id="s-ff"></div><div id="s-im"></div><div id="s-m6"></div>
+  </section>
+
+  <section id="t-graph" hidden>
+    <div class="row" id="chips" style="margin-bottom:12px"></div>
+    <div class="row" style="margin-bottom:12px">
+      <select id="addCh" aria-label="Add a sensor to the graph" style="flex:1;width:auto;min-width:180px"></select>
+      <select id="span" aria-label="Time window" style="width:auto"><option value="30">30 s</option><option value="60" selected>1 min</option><option value="300">5 min</option></select>
+    </div>
+    <canvas id="chart" role="img" aria-label="Live graph of the selected sensors"></canvas>
+    <div class="glass stack" style="margin-top:14px">
+      <div class="row head" style="margin:0"><div><h3>Trip recorder</h3><p class="mute small" id="recInfo"></p></div><button id="rec" class="go">Start recording</button></div>
+      <div class="row"><button id="csv" disabled>Export CSV</button><button id="json" disabled>Export JSON</button></div>
+    </div>
+  </section>
+
+  <section id="t-tools" hidden>
+    <div class="seg" data-seg="tools"><button data-sub="term">Terminal</button><button data-sub="cust">Custom PIDs</button><button data-sub="car">Vehicle</button><button data-sub="set">Settings</button></div>
+    <div id="s-term" class="stack">
+      <div id="log" role="log" aria-label="Adapter log" tabindex="0"></div>
+      <form id="termForm" class="row" style="flex-wrap:nowrap"><input id="termIn" class="num" placeholder="ATI, 010C, ATSH7E1, 22F190" aria-label="Command" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"><button class="go">Send</button></form>
+      <div class="row" id="quickCmds"></div>
+      <p class="mute small">Requests go to header <span id="termHdr" class="num">7DF</span>. ATSH changes it for this terminal only.</p>
+      <label class="check"><input type="checkbox" id="pause"><span>Pause live data while I use the terminal</span></label>
+      <label class="check"><input type="checkbox" id="showPoll"><span>Show live data traffic in the log</span></label>
+      <div class="row"><button id="logCopy">Copy log</button><button id="logClear">Clear log</button></div>
+    </div>
+    <div id="s-cust" class="stack">
+      <form id="custForm" class="glass form">
+        <h3 class="wide" id="custTitle">Add a custom PID</h3>
+        <label class="wide"><span>Name</span><input name="name" required maxlength="40" placeholder="DCT oil temperature"></label>
+        <label><span>Header (ATSH)</span><input name="hdr" class="num" placeholder="7E1" maxlength="8" autocapitalize="characters" autocomplete="off"></label>
+        <label><span>Mode and PID</span><input name="cmd" class="num" required placeholder="221001" maxlength="14" autocapitalize="characters" autocomplete="off"></label>
+        <label class="wide"><span>Formula. A is the first data byte, B the second.</span><input name="formula" class="num" required placeholder="((A*256)+B)/10" autocapitalize="characters" autocomplete="off" autocorrect="off"></label>
+        <label><span>Unit</span><input name="unit" maxlength="10" placeholder="°C"></label>
+        <label><span>Minimum</span><input name="min" type="number" step="any" value="0" required></label>
+        <label><span>Maximum</span><input name="max" type="number" step="any" value="150" required></label>
+        <label class="check wide"><input type="checkbox" name="pin" checked><span>Pin to dashboard</span></label>
+        <p id="custErr" class="err wide" role="alert" hidden></p>
+        <div class="row wide"><button class="go">Save PID</button><button type="button" id="custTest">Test now</button><button type="button" id="custCancel" hidden>Cancel edit</button><output id="custOut" class="num"></output></div>
+        <p class="mute small wide">Geely does not publish its extended PIDs, so none are preloaded. The simulator answers 221001 on header 7E1 as an example.</p>
+      </form>
+      <div class="list" id="custList"></div>
+    </div>
+    <div id="s-car"></div>
+    <div id="s-set" class="glass stack">
+      <label><span>Delay between requests: <b id="delayV" class="num"></b> ms (80 to 120 suits most Bluetooth adapters)</span><input type="range" min="0" max="500" step="10" data-set="delay"></label>
+      <div class="form">
+        <label><span>Response timeout (ms)</span><input type="number" min="500" max="10000" step="100" data-set="timeout"></label>
+        <label><span>Retries after a timeout</span><select data-set="retries"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+        <label><span>Pressure unit</span><select data-set="press"><option value="bar">bar</option><option value="kPa">kPa</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" data-set="headers"><span>Show CAN headers (ATH1), so replies name the control unit</span></label>
+      <p class="mute small">Amber and red limits on the dashboard are general guidance, not Geely service limits.</p>
+    </div>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<dialog id="dlg" aria-labelledby="dlgT"><h2 id="dlgT"></h2><p id="dlgB"></p><div class="row"><button id="dlgNo">Cancel</button><button id="dlgYes"></button></div></dialog>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const hx=(n,l=2)=>n.toString(16).toUpperCase().padStart(l,'0');
+const toHex=b=>b.map(x=>hx(x)).join('');
+const ascii=b=>String.fromCharCode(...b.filter(x=>x>31&&x<127)).trim();
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+
+/* ---------- saved settings ---------- */
+const S={delay:100,timeout:2500,retries:1,press:'bar',headers:false,baud:38400,view:'daily',pins:[],custom:[],graph:[{id:'010C',slot:0},{id:'BOOST',slot:1}]};
+try{Object.assign(S,JSON.parse(localStorage.getItem('coolray')||'{}'))}catch{}
+const save=()=>{try{localStorage.setItem('coolray',JSON.stringify(S))}catch{toast('This browser blocked saving settings.')}};
+
+/* ---------- sensors ---------- */
+const w=(b,i=0)=>b[i]*256+b[i+1], s16=n=>n>32767?n-65536:n;
+const pct=b=>b[0]/2.55, trim=b=>b[0]/1.28-100, temp=b=>b[0]-40;
+const FUEL={1:'Open loop, warming up',2:'Closed loop',4:'Open loop, load or decel',8:'Open loop, fault',16:'Closed loop, sensor fault'};
+const hot=(a,r)=>v=>v>=r?2:v>=a?1:0, trimLvl=v=>Math.abs(v)>20?2:Math.abs(v)>10?1:0;
+// pid: [name, unit, min, max, decimals, decode, slow?, warning level?]
+const P={
+'01':['Monitor status','',0,0,0,b=>(b[0]&128?'Check engine on':'Check engine off')+', '+(b[0]&127)+' codes',1],
+'02':['Freeze frame code','',0,0,0,b=>w(b)?dtc(b[0],b[1]):'None',1],
+'03':['Fuel system','',0,0,0,b=>FUEL[b[0]]||'Off',1],
+'04':['Engine load','%',0,100,0,pct],
+'05':['Coolant temperature','°C',-40,130,0,temp,1,hot(108,115)],
+'06':['Short term fuel trim','%',-25,25,1,trim,0,trimLvl],
+'07':['Long term fuel trim','%',-25,25,1,trim,1,trimLvl],
+'08':['Short term fuel trim, bank 2','%',-25,25,1,trim,0,trimLvl],
+'09':['Long term fuel trim, bank 2','%',-25,25,1,trim,1,trimLvl],
+'0A':['Fuel pressure','kPa',0,765,0,b=>b[0]*3],
+'0B':['Manifold pressure (MAP)','kPa',0,255,0,b=>b[0]],
+'0C':['Engine speed','rpm',0,7000,0,b=>w(b)/4,0,hot(5500,6000)],
+'0D':['Speed','km/h',0,200,0,b=>b[0]],
+'0E':['Timing advance','°',-20,60,1,b=>b[0]/2-64],
+'0F':['Intake air temperature','°C',-40,100,0,temp,1,hot(60,75)],
+'10':['Air flow (MAF)','g/s',0,250,1,b=>w(b)/100],
+'11':['Throttle position','%',0,100,0,pct],
+'13':['Oxygen sensors fitted','',0,0,0,b=>b[0].toString(2).padStart(8,'0'),1],
+'1C':['OBD standard','',0,0,0,b=>({1:'OBD-II (CARB)',6:'EOBD',7:'EOBD and OBD-II',29:'China OBD',33:'Heavy duty Euro'}[b[0]]||'Type '+b[0]),1],
+'1F':['Time since engine start','s',0,7200,0,b=>w(b),1],
+'21':['Distance with check engine on','km',0,1000,0,b=>w(b),1],
+'22':['Fuel rail pressure, relative','kPa',0,5177,0,b=>w(b)*.079],
+'23':['Fuel rail pressure (direct injection)','kPa',0,35000,0,b=>w(b)*10],
+'2C':['Commanded EGR','%',0,100,0,pct],'2D':['EGR error','%',-100,100,0,trim],
+'2E':['EVAP purge','%',0,100,0,pct],'2F':['Fuel level','%',0,100,0,pct,1],
+'30':['Warm-ups since clear','',0,255,0,b=>b[0],1],'31':['Distance since clear','km',0,65535,0,b=>w(b),1],
+'32':['EVAP vapour pressure','Pa',-8192,8192,0,b=>s16(w(b))/4],
+'33':['Barometric pressure','kPa',50,110,0,b=>b[0],1],
+'41':['Monitors this trip','',0,0,0,b=>toHex(b),1],
+'42':['Control module voltage','V',8,16,2,b=>w(b)/1000,1],
+'43':['Absolute load','%',0,200,0,b=>w(b)/2.55],
+'44':['Commanded lambda','λ',0,2,3,b=>w(b)/32768],
+'45':['Relative throttle','%',0,100,0,pct],
+'46':['Ambient temperature','°C',-40,60,0,temp,1],
+'47':['Throttle position B','%',0,100,0,pct],'48':['Throttle position C','%',0,100,0,pct],
+'49':['Accelerator pedal D','%',0,100,0,pct],'4A':['Accelerator pedal E','%',0,100,0,pct],'4B':['Accelerator pedal F','%',0,100,0,pct],
+'4C':['Commanded throttle','%',0,100,0,pct],
+'4D':['Time with check engine on','min',0,65535,0,b=>w(b),1],'4E':['Time since clear','min',0,65535,0,b=>w(b),1],
+'51':['Fuel type','',0,0,0,b=>({1:'Petrol',2:'Methanol',3:'Ethanol',4:'Diesel',8:'Electric',17:'Hybrid petrol'}[b[0]]||'Type '+b[0]),1],
+'52':['Ethanol in fuel','%',0,100,0,pct,1],
+'55':['Secondary O2 trim, short','%',-25,25,1,trim],'56':['Secondary O2 trim, long','%',-25,25,1,trim],
+'59':['Fuel rail pressure, absolute','kPa',0,35000,0,b=>w(b)*10],
+'5A':['Relative pedal position','%',0,100,0,pct],
+'5C':['Engine oil temperature','°C',-40,160,0,temp,1,hot(125,135)],
+'5D':['Injection timing','°',-210,302,1,b=>w(b)/128-210],
+'5E':['Fuel rate','L/h',0,60,2,b=>w(b)/20],
+'61':['Torque demanded','%',-125,130,0,b=>b[0]-125],'62':['Torque actual','%',-125,130,0,b=>b[0]-125],'63':['Reference torque','Nm',0,500,0,b=>w(b),1],
+'67':['Coolant temperature, sensor 1','°C',-40,130,0,b=>b[1]-40,1],'68':['Intake air temperature, sensor 1','°C',-40,100,0,b=>b[1]-40,1],
+'6D':['Fuel rail pressure, control loop','kPa',0,35000,0,b=>w(b,3)*10],
+'70':['Boost pressure, absolute','kPa',0,300,0,b=>w(b,3)/32],
+'8E':['Engine friction torque','%',-125,130,0,b=>b[0]-125],
+'A6':['Odometer','km',0,300000,1,b=>(b[0]*2**24+b[1]*65536+w(b,2))/10,1]};
+for(let i=0;i<8;i++){
+  const n=`bank ${i<4?1:2} sensor ${i%4+1}`;
+  P[hx(0x14+i)]=['O2 voltage, '+n,'V',0,1.275,3,b=>b[0]/200];
+  P[hx(0x24+i)]=['Lambda (wide range V), '+n,'λ',0,2,3,b=>w(b)/32768];
+  P[hx(0x34+i)]=['Lambda, '+n,'λ',0,2,3,b=>w(b)/32768];
+}
+['bank 1 sensor 1','bank 2 sensor 1','bank 1 sensor 2','bank 2 sensor 2'].forEach((n,i)=>P[hx(0x3C+i)]=['Catalyst temperature, '+n,'°C',-40,1000,0,b=>w(b)/10-40,1,hot(900,950)]);
+
+const CH=new Map(), vals={}, hist={}, fails={};
+let supported=null; // Set of "01xx" ids once the car has been scanned
+const has=id=>!supported||supported.has(id);
+function addPid(id){
+  const d=P[id.slice(2)]||['PID '+id,'',0,0,0,b=>toHex(b)+' (raw)',1];
+  CH.set(id,{id,cmd:id,name:d[0],unit:d[1],min:d[2],max:d[3],dec:d[4],decode:d[5],slow:!!d[6],lvl:d[7],text:d[2]===d[3]});
+}
+Object.keys(P).forEach(p=>addPid('01'+p));
+CH.set('ATRV',{id:'ATRV',cmd:'ATRV',name:'Battery voltage',unit:'V',min:10,max:16,dec:1,slow:true,lvl:v=>v<11.5||v>15.2?2:v<12?1:0});
+const mapId=()=>has('010B')?'010B':'0170', railId=()=>['0123','0159','016D','0122'].find(has)||'0123';
+CH.set('BOOST',{id:'BOOST',name:'Turbo boost',unit:'kPa',min:-100,max:150,dec:0,needs:()=>[mapId(),'0133'],
+  calc:()=>vals[mapId()]&&vals[mapId()].v-(vals['0133']?.v??101.3),lvl:hot(140,160)});
+CH.set('RAIL',{id:'RAIL',name:'Fuel rail pressure',unit:'kPa',min:0,max:35000,dec:0,needs:()=>[railId()],calc:()=>vals[railId()]?.v});
+
+const available=c=>c.needs?has(c.needs()[0]):!/^01/.test(c.id)||has(c.id);
+const VIEWS={
+  daily:{name:'Daily drive',g:['010C','010D'],c:['0105','ATRV','BOOST','0104','0111','0146','012F']},
+  turbo:{name:'Turbo & engine load',g:['BOOST','010C'],c:['0104','0111','010B','RAIL','010E','010F','0106','0107']},
+  heat:{name:'Thermal check',g:['0105','010F'],c:['0146','015C','013C','ATRV']},
+  all:{name:'All gauges',g:['010C','010D'],c:['0105','BOOST','010B','0104','0111','010F','RAIL','0106','0107','010E','0146','ATRV']},
+  pins:{name:'My pins',g:[],c:[]}};
+function viewIds(){
+  const v=VIEWS[S.view]||VIEWS.daily;
+  if(S.view==='pins')return S.pins.filter(i=>CH.has(i));
+  // pinned custom temperatures (gearbox oil, for example) join the thermal view
+  const extra=S.view==='heat'?S.custom.filter(c=>c.unit==='°C'&&S.pins.includes(c.id)).map(c=>c.id):[];
+  return [...v.g,...v.c,...extra];
+}
+function conv(c){return c.unit==='kPa'&&S.press==='bar'?{k:.01,u:'bar',dec:c.max>2000?0:2}:{k:1,u:c.unit,dec:c.dec}}
+const show=(c,v)=>v==null?'--':typeof v==='string'?v:(v*conv(c).k).toFixed(conv(c).dec).replace(/^-(0\.?0*)$/,'$1');
+
+/* Formulas: single letters A to Z, numbers and operators only, so nothing else can run. */
+function compile(src){
+  const f=src.toUpperCase().trim();
+  if(!f||!/^[A-Z0-9+\-*/%().\s<>&|^]+$/.test(f)||/[A-Z]{2}/.test(f))throw Error('Use only the letters A to Z, numbers and + - * / ( ) in the formula.');
+  let fn;try{fn=new Function(...'ABCDEFGHIJKLMNOPQRSTUVWXYZ','return +('+f+')')}catch{throw Error('The formula has a typing error. Check the brackets.')}
+  return b=>fn(...b);
+}
+const READ_MODES=/^(01|02|05|06|09|21|22)/;
+function customChannel(c){
+  if(!READ_MODES.test(c.cmd)||!/^([0-9A-F]{2}){2,7}$/.test(c.cmd))throw Error('Mode and PID must be hex and start with 01, 02, 05, 06, 09, 21 or 22, such as 221001.');
+  if(c.hdr&&!/^([0-9A-F]{3}|[0-9A-F]{6}|[0-9A-F]{8})$/.test(c.hdr))throw Error('The header must be 3, 6 or 8 hex digits, such as 7E1.');
+  if(!(c.max>c.min))throw Error('The maximum must be higher than the minimum.');
+  return {...c,dec:c.max-c.min>1000?0:1,decode:compile(c.formula),custom:true};
+}
+S.custom=S.custom.filter(c=>{try{CH.set(c.id,customChannel(c));return true}catch{return false}});
+
+/* ---------- fault code dictionary ---------- */
+const DTC=Object.fromEntries(`P0010 Intake camshaft position actuator circuit, bank 1
+P0011 Intake camshaft timing over-advanced, bank 1
+P0012 Intake camshaft timing over-retarded, bank 1
+P0013 Exhaust camshaft position actuator circuit, bank 1
+P0014 Exhaust camshaft timing over-advanced, bank 1
+P0015 Exhaust camshaft timing over-retarded, bank 1
+P0016 Crankshaft and camshaft position do not match, bank 1 sensor A
+P0017 Crankshaft and camshaft position do not match, bank 1 sensor B
+P0030 O2 sensor heater control circuit, bank 1 sensor 1
+P0031 O2 sensor heater circuit low, bank 1 sensor 1
+P0032 O2 sensor heater circuit high, bank 1 sensor 1
+P0033 Turbocharger bypass valve control circuit
+P0034 Turbocharger bypass valve control circuit low
+P0035 Turbocharger bypass valve control circuit high
+P0036 O2 sensor heater control circuit, bank 1 sensor 2
+P0037 O2 sensor heater circuit low, bank 1 sensor 2
+P0038 O2 sensor heater circuit high, bank 1 sensor 2
+P0045 Turbocharger boost control A circuit open
+P0068 Manifold pressure or air flow does not match throttle position
+P0069 Manifold and barometric pressure do not match
+P0087 Fuel rail pressure too low
+P0088 Fuel rail pressure too high
+P0089 Fuel pressure regulator performance
+P0090 Fuel pressure regulator 1 control circuit
+P0091 Fuel pressure regulator 1 control circuit low
+P0092 Fuel pressure regulator 1 control circuit high
+P0096 Intake air temperature sensor 2 range or performance
+P0097 Intake air temperature sensor 2 circuit low
+P0098 Intake air temperature sensor 2 circuit high
+P0100 Mass air flow sensor circuit
+P0101 Mass air flow sensor range or performance
+P0102 Mass air flow sensor circuit low
+P0103 Mass air flow sensor circuit high
+P0105 Manifold pressure sensor circuit
+P0106 Manifold pressure sensor range or performance
+P0107 Manifold pressure sensor circuit low
+P0108 Manifold pressure sensor circuit high
+P0110 Intake air temperature sensor circuit
+P0111 Intake air temperature sensor range or performance
+P0112 Intake air temperature sensor circuit low
+P0113 Intake air temperature sensor circuit high
+P0115 Coolant temperature sensor circuit
+P0116 Coolant temperature sensor range or performance
+P0117 Coolant temperature sensor circuit low
+P0118 Coolant temperature sensor circuit high
+P0120 Throttle position sensor A circuit
+P0121 Throttle position sensor A range or performance
+P0122 Throttle position sensor A circuit low
+P0123 Throttle position sensor A circuit high
+P0125 Coolant too cold for closed loop fuel control
+P0128 Coolant below thermostat regulating temperature
+P0130 O2 sensor circuit, bank 1 sensor 1
+P0131 O2 sensor circuit low voltage, bank 1 sensor 1
+P0132 O2 sensor circuit high voltage, bank 1 sensor 1
+P0133 O2 sensor slow response, bank 1 sensor 1
+P0134 O2 sensor no activity, bank 1 sensor 1
+P0135 O2 sensor heater circuit, bank 1 sensor 1
+P0136 O2 sensor circuit, bank 1 sensor 2
+P0137 O2 sensor circuit low voltage, bank 1 sensor 2
+P0138 O2 sensor circuit high voltage, bank 1 sensor 2
+P0139 O2 sensor slow response, bank 1 sensor 2
+P0140 O2 sensor no activity, bank 1 sensor 2
+P0141 O2 sensor heater circuit, bank 1 sensor 2
+P0171 Fuel mixture too lean, bank 1
+P0172 Fuel mixture too rich, bank 1
+P0190 Fuel rail pressure sensor circuit
+P0191 Fuel rail pressure sensor range or performance
+P0192 Fuel rail pressure sensor circuit low
+P0193 Fuel rail pressure sensor circuit high
+P0201 Injector circuit, cylinder 1
+P0202 Injector circuit, cylinder 2
+P0203 Injector circuit, cylinder 3
+P0204 Injector circuit, cylinder 4
+P0217 Engine over temperature
+P0219 Engine overspeed
+P0221 Throttle or pedal position sensor B range or performance
+P0222 Throttle or pedal position sensor B circuit low
+P0223 Throttle or pedal position sensor B circuit high
+P0230 Fuel pump primary circuit
+P0234 Turbocharger overboost
+P0235 Turbocharger boost sensor A circuit
+P0236 Turbocharger boost sensor A range or performance
+P0237 Turbocharger boost sensor A circuit low
+P0238 Turbocharger boost sensor A circuit high
+P0243 Turbocharger wastegate solenoid A
+P0244 Turbocharger wastegate solenoid A range or performance
+P0245 Turbocharger wastegate solenoid A low
+P0246 Turbocharger wastegate solenoid A high
+P0299 Turbocharger underboost
+P0300 Random or multiple cylinder misfire
+P0301 Misfire, cylinder 1
+P0302 Misfire, cylinder 2
+P0303 Misfire, cylinder 3
+P0304 Misfire, cylinder 4
+P0324 Knock control system error
+P0325 Knock sensor 1 circuit, bank 1
+P0326 Knock sensor 1 range or performance, bank 1
+P0327 Knock sensor 1 circuit low, bank 1
+P0328 Knock sensor 1 circuit high, bank 1
+P0335 Crankshaft position sensor A circuit
+P0336 Crankshaft position sensor A range or performance
+P0340 Camshaft position sensor A circuit, bank 1
+P0341 Camshaft position sensor A range or performance, bank 1
+P0351 Ignition coil A circuit
+P0352 Ignition coil B circuit
+P0353 Ignition coil C circuit
+P0354 Ignition coil D circuit
+P0365 Camshaft position sensor B circuit, bank 1
+P0401 Exhaust gas recirculation flow too low
+P0402 Exhaust gas recirculation flow too high
+P0420 Catalyst efficiency below threshold, bank 1
+P0441 EVAP system incorrect purge flow
+P0442 EVAP system small leak
+P0443 EVAP purge valve circuit
+P0444 EVAP purge valve circuit open
+P0445 EVAP purge valve circuit shorted
+P0446 EVAP vent control circuit
+P0451 EVAP pressure sensor range or performance
+P0452 EVAP pressure sensor low
+P0453 EVAP pressure sensor high
+P0455 EVAP system large leak
+P0456 EVAP system very small leak
+P0457 EVAP leak, check the fuel cap
+P0458 EVAP purge valve circuit low
+P0459 EVAP purge valve circuit high
+P0480 Cooling fan 1 control circuit
+P0481 Cooling fan 2 control circuit
+P0496 EVAP high purge flow
+P0500 Vehicle speed sensor A
+P0501 Vehicle speed sensor A range or performance
+P0504 Brake switch A and B do not match
+P0505 Idle air control system
+P0506 Idle speed lower than expected
+P0507 Idle speed higher than expected
+P0520 Engine oil pressure sensor or switch circuit
+P0521 Engine oil pressure sensor range or performance
+P0522 Engine oil pressure sensor low
+P0523 Engine oil pressure sensor high
+P0524 Engine oil pressure too low
+P0560 System voltage
+P0562 System voltage low
+P0563 System voltage high
+P0571 Brake switch A circuit
+P0601 Control module memory checksum error
+P0602 Control module programming error
+P0603 Control module keep-alive memory error
+P0604 Control module RAM error
+P0605 Control module ROM error
+P0606 Control module processor fault
+P0607 Control module performance
+P0620 Generator control circuit
+P0627 Fuel pump control circuit open
+P0638 Throttle actuator range or performance, bank 1
+P0641 Sensor reference voltage A circuit open
+P0651 Sensor reference voltage B circuit open
+P0685 Main power relay control circuit open
+P0700 Transmission control system asked for the check engine light
+P0701 Transmission control system range or performance
+P0702 Transmission control system electrical
+P0705 Transmission range sensor circuit
+P0706 Transmission range sensor range or performance
+P0710 Transmission fluid temperature sensor A circuit
+P0711 Transmission fluid temperature sensor A range or performance
+P0712 Transmission fluid temperature sensor A circuit low
+P0713 Transmission fluid temperature sensor A circuit high
+P0715 Input or turbine speed sensor A circuit
+P0716 Input or turbine speed sensor A range or performance
+P0717 Input or turbine speed sensor A no signal
+P0720 Output speed sensor circuit
+P0721 Output speed sensor range or performance
+P0722 Output speed sensor no signal
+P0725 Engine speed input circuit
+P0730 Incorrect gear ratio
+P0731 Gear 1 incorrect ratio
+P0732 Gear 2 incorrect ratio
+P0733 Gear 3 incorrect ratio
+P0734 Gear 4 incorrect ratio
+P0735 Gear 5 incorrect ratio
+P0736 Reverse incorrect ratio
+P0750 Shift solenoid A
+P0755 Shift solenoid B
+P0760 Shift solenoid C
+P0765 Shift solenoid D
+P0805 Clutch position sensor circuit
+P0810 Clutch position control error
+P0841 Transmission fluid pressure sensor A range or performance
+P0868 Transmission fluid pressure low
+P0900 Clutch actuator circuit open
+P0944 Hydraulic pressure unit loss of pressure
+P2096 Fuel trim too lean after catalyst, bank 1
+P2097 Fuel trim too rich after catalyst, bank 1
+P2100 Throttle actuator motor circuit open
+P2101 Throttle actuator motor range or performance
+P2106 Throttle actuator in forced limited power mode
+P2111 Throttle actuator stuck open
+P2112 Throttle actuator stuck closed
+P2119 Throttle body range or performance
+P2122 Accelerator pedal sensor D circuit low
+P2123 Accelerator pedal sensor D circuit high
+P2127 Accelerator pedal sensor E circuit low
+P2128 Accelerator pedal sensor E circuit high
+P2135 Throttle position sensors A and B do not agree
+P2138 Accelerator pedal sensors D and E do not agree
+P2177 Mixture too lean off idle, bank 1
+P2178 Mixture too rich off idle, bank 1
+P2187 Mixture too lean at idle, bank 1
+P2188 Mixture too rich at idle, bank 1
+P2195 O2 sensor stuck lean, bank 1 sensor 1
+P2196 O2 sensor stuck rich, bank 1 sensor 1
+P2227 Barometric pressure sensor range or performance
+P2261 Turbocharger bypass valve, mechanical
+P2262 Turbocharger boost not detected, mechanical
+P2263 Turbocharger boost system performance
+P2270 O2 sensor stuck lean, bank 1 sensor 2
+P2271 O2 sensor stuck rich, bank 1 sensor 2
+P2293 Fuel pressure regulator 2 performance
+P2294 Fuel pressure regulator 2 control circuit
+P2563 Turbocharger boost control position sensor range or performance
+P2610 Engine off timer performance
+C0035 Left front wheel speed sensor
+C0040 Right front wheel speed sensor
+C0045 Left rear wheel speed sensor
+C0050 Right rear wheel speed sensor
+C0051 Steering wheel position sensor
+C0061 Lateral acceleration sensor
+C0110 ABS pump motor
+C0121 Brake valve relay circuit
+C0131 Brake pressure sensor
+C0161 Brake switch circuit
+C0186 Lateral acceleration sensor circuit
+C0196 Yaw rate sensor
+C0710 Steering position signal
+C0800 Device power circuit
+B0001 Driver front airbag stage 1
+B0002 Driver front airbag stage 2
+B0010 Passenger front airbag stage 1
+B0020 Left side airbag
+B0028 Right side airbag
+B0050 Driver seat belt switch
+B0051 Passenger seat belt switch
+B0081 Passenger presence system
+U0001 High speed CAN bus
+U0002 High speed CAN bus performance
+U0073 Control module communication bus A off
+U0100 Lost communication with engine control module
+U0101 Lost communication with transmission control module
+U0102 Lost communication with transfer case module
+U0103 Lost communication with gear shift module
+U0121 Lost communication with ABS module
+U0126 Lost communication with steering angle sensor
+U0131 Lost communication with power steering module
+U0140 Lost communication with body control module
+U0146 Lost communication with gateway A
+U0151 Lost communication with airbag module
+U0155 Lost communication with instrument cluster
+U0164 Lost communication with climate control module
+U0168 Lost communication with security module
+U0184 Lost communication with radio
+U0235 Lost communication with front distance sensor
+U0300 Internal control module software incompatible
+U0401 Invalid data from engine control module
+U0402 Invalid data from transmission control module
+U0415 Invalid data from ABS module
+U0422 Invalid data from body control module
+U0428 Invalid data from steering angle sensor`.split('\n').map(l=>[l.slice(0,5),l.slice(6)]));
+const AREA={P00:'Fuel, air or emissions control',P01:'Fuel and air metering',P02:'Fuel injection or boost control',P03:'Ignition or misfire',P04:'Emissions control',P05:'Speed, idle or auxiliary inputs',P06:'Control module or outputs',P07:'Transmission',P08:'Transmission',P09:'Transmission',P0A:'Hybrid system',P20:'Fuel, air or emissions control',P21:'Fuel and air metering',P22:'Fuel, air or emissions control',P27:'Transmission',B:'Body system',C:'Chassis system',U:'Network communication'};
+const dtc=(a,b)=>'PCBU'[a>>6]+((a>>4)&3)+hx(a&15,1)+hx(b);
+const dtcText=c=>DTC[c]||((c[1]==='1'||/^P3[0-3]/.test(c)||(c[1]==='2'&&c[0]!=='P'))?'Manufacturer-specific code. Look it up in Geely service information.':(AREA[c.slice(0,3)]||AREA[c[0]]||'Powertrain')+' fault. No detailed description stored.');
+
+/* ---------- transports: each has pick(), open(), write(text), close(), onData, onClose ---------- */
+const UART=['0000fff0-0000-1000-8000-00805f9b34fb','0000ffe0-0000-1000-8000-00805f9b34fb','000018f0-0000-1000-8000-00805f9b34fb','6e400001-b5a3-f393-e0a9-e50e24dcca9e','49535343-fe7d-4ae5-8fa9-9fafd205e455'];
+const limit=(p,ms,msg)=>Promise.race([p,sleep(ms).then(()=>{throw Error(msg)})]);
+class Ble{
+  constructor(){this.name='Bluetooth';this.rx=e=>{const v=e.target.value;this.onData?.(new TextDecoder().decode(v))}}
+  async pick(){
+    if(this.dev)return;
+    // cheap adapters rarely advertise their service, so filtering by service would hide them
+    this.dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:UART});
+    this.dev.addEventListener('gattserverdisconnected',()=>this.onClose?.());
+  }
+  async open(){
+    const join=()=>limit(this.dev.gatt.connect(),15000,'The adapter did not accept the connection. Unplug it, plug it in and try again.');
+    let g;try{g=await join()}catch{await sleep(600);g=await join()}
+    let seen=0;
+    for(const id of UART){
+      let cs;try{cs=await (await g.getPrimaryService(id)).getCharacteristics()}catch{continue}
+      const ns=cs.filter(c=>c.properties.notify||c.properties.indicate), ws=cs.filter(c=>c.properties.write||c.properties.writeWithoutResponse);
+      for(const n of ns){
+        try{n.addEventListener('characteristicvaluechanged',this.rx);await n.startNotifications()}catch{n.removeEventListener('characteristicvaluechanged',this.rx);continue}
+        for(const c of ws){seen++;this.tx=c;if(await this.answers())return}
+        n.removeEventListener('characteristicvaluechanged',this.rx);n.stopNotifications().catch(()=>{});
+      }
+    }
+    this.close();
+    throw Error(seen?'The adapter connected but does not answer ELM327 commands.':'This device has no ELM327 serial service. Pick the OBD adapter instead.');
+  }
+  async answers(){
+    const keep=this.onData;let b='';
+    try{return await new Promise(ok=>{this.onData=t=>{b+=t;if(b.includes('>'))ok(true)};setTimeout(ok,1500,false);this.write('ATI\r').catch(()=>ok(false))})}
+    finally{this.onData=keep}
+  }
+  async write(t){
+    const d=new TextEncoder().encode(t),c=this.tx;
+    for(let i=0;i<d.length;i+=20){
+      const part=d.slice(i,i+20);
+      if(c.properties.writeWithoutResponse&&c.writeValueWithoutResponse)await c.writeValueWithoutResponse(part);
+      else if(c.writeValueWithResponse)await c.writeValueWithResponse(part);
+      else await c.writeValue(part);
+    }
+  }
+  close(){try{this.dev.gatt.disconnect()}catch{}}
+}
+class Serial{
+  constructor(){this.name='Serial'}
+  async pick(){this.port??=await navigator.serial.requestPort()}
+  async open(){
+    await this.port.open({baudRate:+S.baud});
+    this.wr=this.port.writable.getWriter();this.rd=this.port.readable.getReader();
+    (async()=>{const d=new TextDecoder();try{for(;;){const{value,done}=await this.rd.read();if(done)break;this.onData?.(d.decode(value,{stream:true}))}}catch{}
+      try{this.rd.releaseLock();this.wr.releaseLock();await this.port.close()}catch{}
+      this.onClose?.()})();
+  }
+  write(t){return this.wr.write(new TextEncoder().encode(t))}
+  close(){this.rd?.cancel().catch(()=>{})}
+}
+
+/* Simulator: an ELM327 plus engine (7E8) and gearbox (7E9) units, so demo mode runs the real parser. */
+class Sim{
+  constructor(){this.name='Simulator';this.sim=true;this.inb='';this.H=0;this.hdr='7DF';this.t0=this.last=Date.now();
+    Object.assign(this,{v:0,rpm:0,boost:0,thr:0,cool:64,iat:31,oil:58,cat:300,dct:48,acc:false,on:false,cleared:0,stored:['P0299','P0171'],pend:['P0302'],perm:['P0299']})}
+  async pick(){} async open(){await sleep(200)} close(){this.dead=true;this.onClose?.()}
+  async write(t){for(const c of t){if(c==='\r'){const cmd=this.inb.replace(/\s/g,'').toUpperCase();this.inb='';this.reply(this.answer(cmd))}else this.inb+=c}}
+  async reply(t){t+='\r\r>';await sleep(12+Math.random()*18);for(let i=0;i<t.length&&!this.dead;i+=20){this.onData?.(t.slice(i,i+20));await sleep(2)}}
+  step(){
+    const now=Date.now();let left=Math.min(2,(now-this.last)/1000);this.last=now;
+    const el=(now-this.t0)/1000-5;this.on=el>0;
+    const p=el<0?0:el%78,mode=p<10?'idle':p<25?'pull':p<44?'cruise':p<52?'pull':p<70?'brake':'idle';this.acc=mode==='pull';
+    const to=(k,x,tau,dt)=>this[k]+=(x-this[k])*(1-Math.exp(-dt/tau)), n=a=>(Math.random()-.5)*a;
+    for(;left>0;left-=.05){const dt=Math.min(.05,left);
+      if(!this.on){this.rpm=0;this.boost=0;continue}
+      if(mode==='pull')this.v+=11*(1-this.v/210)*dt;else if(mode==='brake'||mode==='idle')this.v=Math.max(0,this.v-9*dt);else to('v',92,6,dt);
+      const lim=mode==='pull'?5400:2300,R=[118,70,47,35,27,22,18.5],g=R.find(r=>this.v*r<lim)||18.5;
+      to('rpm',Math.max(750,this.v*g),.25,dt);
+      to('thr',mode==='pull'?78:mode==='cruise'?19:mode==='brake'?11:13,.3,dt);
+      to('boost',mode==='pull'?1.2*Math.min(1,Math.max(0,(this.rpm-1200)/1400)):mode==='cruise'?-.32:-.66,.45,dt);
+      to('cool',90,35,dt);to('oil',96,70,dt);to('dct',82,80,dt);to('iat',mode==='pull'?47:35,12,dt);to('cat',mode==='pull'?760:520,15,dt);
+    }
+    this.nz=n;
+  }
+  pid(){
+    this.step();const s=this,n=s.nz,on=s.on,B=x=>Math.max(0,Math.min(255,Math.round(x))),W=x=>{x=Math.max(0,Math.min(65535,Math.round(x)));return[x>>8,x&255]},T=x=>[B(x+40)];
+    const load=on?(s.acc?88:s.v>5?34:21)+n(3):0,sec=Math.max(0,(Date.now()-s.t0)/1000-5),rdy=s.cleared?[0,7,0xE5,0xE5]:[0x80|s.stored.length,7,0xE5,4];
+    if(s.cleared)rdy[0]=s.stored.length;
+    return{'01':rdy,'03':[on?2:1,0],'04':[B(load*2.55)],'05':T(s.cool),'06':[B(128+(on?n(8):0))],'07':[B(128+7.8)],'0B':[B(101+s.boost*100+(on?n(1.5):0))],'0C':W((on?s.rpm+n(24):0)*4),'0D':[B(s.v)],
+      '0E':[B(((on?(s.acc?9:s.v>5?27:8):0)+n(1)+64)*2)],'0F':T(s.iat),'10':W(on?(s.rpm*(1+s.boost)*.018+n(.2))*100:0),'11':[B(s.thr*2.55)],'13':[3],'15':[B((on?.68:.1)*200+n(8)),255],'1C':[29],'1F':W(sec),'21':W(s.cleared?0:37),
+      '23':W(on?(s.acc?19500:s.v>5?9000:5200)/10+n(12):420),'2E':[B(s.v>5?60:0)],'2F':[B(.64*255)],'30':[s.cleared?0:41],'31':W(s.cleared?0:1284),'33':[101],'34':[...W((on?s.acc?.86:1:1)*32768+n(200)),128,0],'3C':W((s.cat+40)*10),
+      '41':[0,7,0xE5,s.v>5?0x64:0xE5],'42':W((on?14.2:12.6)*1000+n(60)),'43':W((load*(1+Math.max(0,s.boost)))*2.55),'44':W((s.acc?.86:1)*32768),'45':[B(s.thr*2.4)],'46':T(28),'47':[B(s.thr*2.55)],'49':[B((s.acc?80:s.v>5?18:15)*2.55)],'4C':[B(s.thr*2.55)],
+      '51':[1],'5C':T(s.oil),'5E':W(on?(s.acc?31:s.v>5?5.8:.9)*20:0),'61':[B(125+(s.acc?92:14))],'62':[B(125+(s.acc?90:13))],'63':W(290),'8E':[125+8],'A6':[0,1,0xE2,0x40]};
+  }
+  static map(list,base){let n=0;const max=Math.max(...list);for(const p of list)if(p>base&&p<=base+32)n+=2**(31-(p-base-1));if(max>base+32&&base<0xE0)n+=n%2?0:1;return[24,16,8,0].map(s=>Math.floor(n/2**s)&255)}
+  bits(list,base){return base&&Math.max(...list)<=base?null:Sim.map(list,base)}
+  ecu(e,b){
+    const [m,p,q]=b,eng=e===0,no=r=>[0x7F,m,r];
+    const codes=l=>[m+64,l.length,...l.flatMap(c=>[('PCBU'.indexOf(c[0])<<6)|(+c[1]<<4)|parseInt(c[2],16),parseInt(c.slice(3),16)])];
+    if(m===1){const d=this.pid(),all=eng?Object.keys(d).map(x=>parseInt(x,16)):[1,0x0D];
+      if(p%32===0){const x=this.bits(all,p);return x&&[0x41,p,...x]}
+      return all.includes(p)?[0x41,p,...d[hx(p)]]:null}
+    if(m===3)return codes(eng?this.stored:[]);if(m===7)return codes(eng?this.pend:[]);if(m===10)return codes(eng?this.perm:[]);
+    if(m===4){this.stored=[];this.pend=[];this.cleared=1;return[0x44]}
+    if(!eng&&m===0x22)return p===0x10&&q===1?(this.step(),[0x62,p,q,...[this.dct*10>>8,this.dct*10&255]]):no(0x31);
+    if(!eng)return m===9&&p===10?[0x49,10,1,...[...'TCM\0-GearboxCtrl\0\0\0\0'].map(c=>c.charCodeAt(0))]:null;
+    if(m===2){const f=this.cleared?{'02':[0,0]}:{'02':[2,0x99],'04':[230],'05':[131],'06':[134],'07':[138],'0B':[148],'0C':[0x34,0x80],'0D':[96],'0F':[84],'11':[204]},k=Object.keys(f).map(x=>parseInt(x,16));
+      if(p%32===0){const x=this.bits(k,p);return x&&[0x42,p,0,...x]}return f[hx(p)]?[0x42,p,0,...f[hx(p)]]:null}
+    if(m===6){const r=(tid,uas,v,lo,hi)=>[tid,uas,v>>8,v&255,lo>>8,lo&255,hi>>8,hi&255];
+      const t={0x01:[r(0x81,0x0B,680,0,900),r(0x85,0x10,72,0,150)],0x21:[r(0x80,0x20,118,0,190)],0x35:[r(0x80,0x1C,85,0,400)],0x3C:[r(0x91,0xFE,0xFF38,0xFE00,0)],0x85:[r(0x80,0x17,9100,10500,24000)],0xA2:[r(0x0B,0x24,2,0,60),r(0x0C,0x24,0,0,60)],0xA3:[r(0x0B,0x24,14,0,60),r(0x0C,0x24,9,0,60)],0xA4:[r(0x0B,0x24,1,0,60)]},k=Object.keys(t).map(Number);
+      if(p%32===0){const x=this.bits(k,p);return x&&[0x46,p,...x]}return t[p]?[0x46,...t[p].flatMap(x=>[p,...x])]:null}
+    const txt=(s,l)=>[...s.padEnd(l,'\0')].map(c=>c.charCodeAt(0));
+    if(m===9){if(p===0)return[0x49,0,...Sim.map([2,4,6,10],0)];
+      if(p===2)return[0x49,2,1,...txt('L6TDEMOSX11000001',17)];if(p===4)return[0x49,4,2,...txt('DEMO-SX11-15TD',16),...txt('DEMO-CAL-0002',16)];
+      if(p===6)return[0x49,6,2,0x1A,0x2B,0x3C,0x4D,0x9F,0x00,0x71,0xC4];if(p===10)return[0x49,10,1,...txt('ECM\0-EngineControl',20)];return null}
+    if(m===0x22)return p===0xF1&&q===0x90?[0x62,p,q,...txt('L6TDEMOSX11000001',17)]:no(0x31);
+    return no(0x11);
+  }
+  answer(c){
+    if(!c)return'';
+    if(c.startsWith('AT')){c=c.slice(2);
+      if(c==='Z'||c==='WS'||c==='D'){this.H=0;this.hdr='7DF';return c==='D'?'OK':'\r\rELM327 v2.2'}
+      if(c==='I')return'ELM327 v2.2';if(c==='RV'){this.step();return(this.on?14.2:12.6).toFixed(1)+'V'}
+      if(c==='DPN')return'6';if(c==='DP')return'ISO 15765-4 (CAN 11/500)';if(/^H[01]$/.test(c))this.H=+c[1];
+      if(c.startsWith('SH'))this.hdr=c.slice(2);return'OK'}
+    if(!/^([0-9A-F]{2})+$/.test(c))return'?';
+    const b=c.match(/../g).map(x=>parseInt(x,16)),out=[];
+    for(const e of this.hdr==='7DF'?[0,1]:this.hdr==='7E0'?[0]:this.hdr==='7E1'?[1]:[]){
+      const r=this.ecu(e,b);if(!r)continue;const id=this.H?'7E'+(8+e):'';
+      if(r.length<8){out.push(this.H?id+hx(r.length)+toHex(r):toHex(r));continue}
+      if(!this.H)out.push(hx(r.length,3));
+      for(let i=0,k=0;i<r.length;k++){const n=k?7:6,part=r.slice(i,i+n);while(part.length<n)part.push(0);i+=n;
+        out.push(this.H?id+(k?'2'+hx(k&15,1):'1'+hx(r.length,3))+toHex(part):hx(k&15,1)+':'+toHex(part))}
+    }
+    return out.length?out.join('\r'):'NO DATA';
+  }
+}
+
+/* ---------- ELM327 link: one command at a time ---------- */
+const link={tr:null,buf:'',wait:null,hdr:'7DF',base:'7DF',headers:false,proto:'6',chain:Promise.resolve()};
+const PROTO={1:'SAE J1850 PWM',2:'SAE J1850 VPW',3:'ISO 9141-2',4:'ISO 14230-4 KWP slow',5:'ISO 14230-4 KWP',6:'ISO 15765-4 CAN 11/500',7:'ISO 15765-4 CAN 29/500',8:'ISO 15765-4 CAN 11/250',9:'ISO 15765-4 CAN 29/250',A:'SAE J1939 CAN'};
+function onData(t){link.buf+=t.replace(/\0/g,'');const i=link.buf.indexOf('>');if(i>=0&&link.wait){const w=link.wait,s=link.buf.slice(0,i);link.buf='';link.wait=null;w.ok(s)}}
+function xfer(cmd,ms,src){
+  const tr=link.tr;if(!tr)return Promise.reject(Error('Not connected'));
+  link.buf='';addLog('tx',cmd,src);
+  return new Promise((ok,no)=>{
+    const t=setTimeout(()=>{link.wait=null;no(Object.assign(Error('No reply from the adapter'),{timeout:true}))},ms);
+    link.wait={ok:s=>{clearTimeout(t);addLog('rx',s.split(/[\r\n]+/).filter(x=>x.trim()).join('\n'),src);ok(s)},no:e=>{clearTimeout(t);no(e)}};
+    tr.write(cmd+'\r').catch(e=>{if(link.wait){link.wait=null;clearTimeout(t);no(e)}});
+  });
+}
+// After a timeout the ELM may still be busy. Any character makes it stop and prompt again, which stops a late reply being taken for the next one.
+async function resync(){
+  link.buf='';
+  await new Promise(ok=>{const t=setTimeout(()=>{link.wait=null;ok()},400);link.wait={ok:()=>{clearTimeout(t);ok()},no:ok};link.tr?.write(' ').catch(()=>{})});
+}
+async function exec(cmd,o){
+  const want=o.hdr||link.base,at=cmd.startsWith('AT');
+  if(!at&&want&&want!==link.hdr){
+    const r=await xfer('ATSH'+want,S.timeout,o.src);if(!/OK/.test(r))throw Error('The adapter rejected header '+want);link.hdr=want;
+  }
+  for(let n=o.retries??+S.retries;;n--){
+    try{
+      const r=await xfer(cmd,o.timeout||+S.timeout,o.src);let m;
+      if(m=/^ATH([01])$/.exec(cmd))link.headers=m[1]==='1';
+      if((m=/^ATSH([0-9A-F]+)$/.exec(cmd))&&/OK/.test(r))link.hdr=m[1];
+      return r;
+    }catch(e){if(!e.timeout)throw e;await resync();if(n<=0||!link.tr)throw e}
+  }
+}
+function send(cmd,o={}){const p=link.chain.then(()=>exec(cmd,o));link.chain=p.catch(()=>{});return p}
+
+const BUSERR=/NO DATA|CAN ERROR|BUS INIT|BUS ERROR|BUS BUSY|UNABLE TO CONNECT|STOPPED|BUFFER FULL|DATA ERROR|FB ERROR|LV RESET|ACT ALERT|ERR\d\d|\?/;
+/* Returns whole messages [{ecu,bytes}], joining ISO-TP multi-frame replies, including two units answering at once. */
+function parse(text,cmd,headers,proto){
+  const msgs=[];let err=null;const idn=proto==='7'||proto==='9'?8:3;
+  const join=(m,idx,b)=>{const t=msgs.find(x=>x.len&&x.ecu===m&&x.bytes.length<x.len&&x.next===idx);if(t){t.bytes.push(...b);t.next=(t.next+1)&15}};
+  const by=h=>(h.match(/../g)||[]).map(x=>parseInt(x,16));
+  for(let l of text.toUpperCase().split(/[\r\n]+/)){
+    l=l.replace(/SEARCHING\.*/,'').trim();const e=BUSERR.exec(l);if(e){err=e[0]==='?'?'Command not understood':e[0];continue}
+    l=l.replace(/\s/g,'');if(!l||l===cmd)continue;
+    if(headers){
+      if(l.length<idn+2||!/^[0-9A-F]+$/.test(l))continue;
+      const ecu=l.slice(0,idn),b=by(l.slice(idn)),k=b[0]>>4;
+      if(k===0)msgs.push({ecu,bytes:b.slice(1,1+b[0])});
+      else if(k===1)msgs.push({ecu,len:(b[0]&15)*256+b[1],next:1,bytes:b.slice(2)});
+      else if(k===2)join(ecu,b[0]&15,b.slice(1));
+    }else{
+      const f=/^([0-9A-F]):([0-9A-F]+)$/.exec(l);
+      if(/^[0-9A-F]{3}$/.test(l))msgs.push({ecu:'',len:parseInt(l,16),next:0,bytes:[]});
+      else if(f)join('',parseInt(f[1],16),by(f[2]));
+      else if(/^([0-9A-F]{2})+$/.test(l))msgs.push({ecu:'',bytes:by(l)});
+    }
+  }
+  return{err,msgs:msgs.filter(m=>!m.len||m.bytes.length>=m.len).map(m=>({ecu:m.ecu,bytes:m.len?m.bytes.slice(0,m.len):m.bytes}))};
+}
+const NRC={0x10:'general reject',0x11:'service not supported',0x12:'not supported',0x13:'wrong length',0x22:'conditions not correct',0x31:'request out of range',0x33:'security access needed',0x7E:'not supported in this session',0x7F:'service not supported in this session'};
+// echo = how many request bytes come back after the service byte
+const ECHO={1:1,2:2,6:0,9:1,0x21:1,0x22:2,5:1};
+async function ask(cmd,o={}){
+  const text=await send(cmd,o),r=parse(text,cmd,link.headers,link.proto),q=cmd.match(/../g).map(x=>parseInt(x,16)),n=ECHO[q[0]]??0;
+  const good=r.msgs.filter(m=>m.bytes[0]===q[0]+64&&(q[0]===6?m.bytes[1]===q[1]:q.slice(1,1+n).every((x,i)=>m.bytes[1+i]===x))).map(m=>({ecu:m.ecu,data:m.bytes.slice(1+n)}));
+  const neg=r.msgs.find(m=>m.bytes[0]===0x7F&&m.bytes[2]!==0x78);
+  return{good,err:good.length?null:neg?'Refused: '+(NRC[neg.bytes[2]]||'code '+hx(neg.bytes[2])):r.err||'No valid reply'};
+}
+const unmap=(d,base)=>{const o=[];d.slice(0,4).forEach((b,i)=>{for(let k=0;k<8;k++)if(b&(128>>k))o.push(base+i*8+k+1)});return o};
+
+/* ---------- connection ---------- */
+let state='off',gen=0,last=null,stamps=[],busFail=0,paused=false;
+function setState(s,msg){
+  state=s;const sim=link.tr?.sim;
+  $('#badge').dataset.s=s;$('#badge').textContent=msg||{off:'Not connected',live:sim?'Simulator':'Connected',noecu:'No reply from car',busy:'Connecting'}[s];
+  $('#proto').textContent=s==='live'?PROTO[link.proto]||'Protocol '+link.proto:s==='noecu'?'Turn the ignition on':'2024 Geely Coolray SX11';
+  $('#quick').textContent=s==='off'?(last?'Reconnect':'Connect'):s==='busy'?'Cancel':'Disconnect';
+  $('#connect').hidden=s!=='off';if(s==='off')$('#hz').textContent='';
+  dirty=true;
+}
+function connErr(m){$('#connErr').textContent=m||'';$('#connErr').hidden=!m}
+let opening=false;
+async function connect(kind,reuse){
+  if(opening||state!=='off')return;opening=true;connErr();
+  const my=++gen;let tr;
+  try{
+    if(kind==='ble'&&!navigator.bluetooth)throw Error(blockedText());
+    if(kind==='serial'&&!navigator.serial)throw Error('This browser has no serial port access. Use Microsoft Edge or Chrome on a computer.');
+    tr=reuse||new{ble:Ble,serial:Serial,sim:Sim}[kind]();
+    if(tr.sim)tr=new Sim();
+    await tr.pick(); // must stay the first await: browsers only allow the device chooser right after a tap
+    last=tr;setState('busy');
+    tr.onData=onData;tr.onClose=()=>{if(link.tr===tr)dropped('The adapter disconnected.')};
+    await tr.open();if(my!==gen){tr.close();return}
+    link.tr=tr;link.chain=Promise.resolve();supported=null;busFail=0;for(const k in vals)delete vals[k];for(const k in hist)delete hist[k];for(const k in fails)delete fails[k];
+    Object.values(panels).forEach(p=>{p.data=null;p.draw()});
+    await initElm();if(my!==gen)return;
+    if(!await probe(my)&&my===gen)setState('noecu');
+    if(my===gen){buildAll();loop(my)}
+  }catch(e){
+    if(my!==gen)return;
+    if(link.tr===tr)link.tr=null;try{tr?.dev||tr?.port?tr.close():0}catch{}
+    setState('off');if(e.name!=='NotFoundError'){connErr(e.message);go('dash')} // NotFoundError: chooser was cancelled
+  }finally{opening=false}
+}
+function dropped(msg){
+  gen++;const tr=link.tr;link.tr=null;const w=link.wait;link.wait=null;w?.no(Error('Disconnected'));
+  try{tr?.close()}catch{}
+  setState('off');if(msg){connErr(msg+' Tap Reconnect to continue.');toast(msg)}
+}
+async function initElm(reset=true){
+  link.hdr=link.base='7DF';link.proto='6';
+  if(reset){setState('busy','Starting adapter');await send('ATZ',{timeout:5000})}
+  for(const c of['ATE0','ATL0','ATS0'])await send(c);
+  await send('ATH0');
+}
+/* Finds the car: CAN 11/500 first, then automatic search. Then lists its sensors. */
+async function probe(my=gen){
+  setState('busy','Looking for the car');
+  const hello=async(sp,ms)=>{await send(sp);return(await ask('0100',{timeout:ms,retries:0}).catch(()=>({good:[]}))).good.length>0};
+  await send('ATH0');link.base=link.hdr;
+  if(!await hello('ATSP6',5000)&&!await hello('ATSP0',15000))return false;
+  if(my!==gen)return false;
+  link.proto=/([1-9A])\s*$/.exec((await send('ATDPN')).trim())?.[1]||'6';
+  link.base=link.hdr=/[68]/.test(link.proto)?'7DF':/[79]/.test(link.proto)?'DB33F1':null;
+  await applyHeaders();setState('busy','Listing sensors');await scan();
+  if(my!==gen)return false;
+  busFail=0;setState('live');autoLoad();return true;
+}
+const applyHeaders=()=>send(S.headers&&/[6-9]/.test(link.proto)?'ATH1':'ATH0'); // header parsing covers CAN only
+async function scan(){
+  const found=new Set();let ok=false;
+  for(const b of['00','20','40','60','80','A0','C0']){
+    const r=await ask('01'+b).catch(()=>({good:[]}));
+    for(const m of r.good){ok=true;for(const p of unmap(m.data,parseInt(b,16)))if(p%32)found.add('01'+hx(p))}
+  }
+  if(!ok)return;supported=found;[...found].filter(i=>!CH.has(i)).forEach(addPid);buildAll();
+}
+
+/* ---------- polling ---------- */
+function wire(ids){const o=new Set();for(const i of ids){const c=CH.get(i);if(c&&available(c))for(const n of c.needs?c.needs():[i])if(CH.get(n)&&available(CH.get(n)))o.add(n)}return o}
+const visiblePids=new Set();
+function plan(){
+  const main=wire([...(tab==='dash'?viewIds():tab==='graph'?S.graph.map(g=>g.id):[]),...(rec.on?rec.ids:[])]);
+  const side=tab==='pids'?wire(visiblePids):new Set();
+  const isSlow=i=>CH.get(i).slow||fails[i]>2;
+  const fast=[...main].filter(i=>!isSlow(i));
+  return{fast,slow:[...main].filter(isSlow).concat([...side].filter(i=>!main.has(i)))};
+}
+function store(id,v,raw){
+  if(typeof v==='number'&&!isFinite(v))return;
+  const t=Date.now();vals[id]={v,raw,t};
+  if(typeof v==='number'){const h=hist[id]??=[];h.push([t,v]);while(h[0][0]<t-31e4)h.shift()}
+  dirty=true;
+}
+async function read(id){
+  const c=CH.get(id);
+  try{
+    if(id==='ATRV'){const m=/(\d+\.\d+)/.exec(await send('ATRV',{src:'poll'}));if(m)store(id,+m[1],m[0]+'V');else return}
+    else{
+      const r=await ask(c.cmd,{hdr:c.hdr,src:'poll'});
+      if(!r.good.length){fails[id]=(fails[id]||0)+1;if(!c.custom)busFail++;return}
+      fails[id]=0;busFail=0;const d=r.good[0].data;store(id,c.decode(d),toHex(d));
+      for(const k of['BOOST','RAIL']){const x=CH.get(k);if(x.needs()[0]===id){const v=x.calc();if(v!=null)store(k,v,toHex(d))}}
+    }
+    stamps.push(Date.now());
+  }catch(e){if(e.timeout)busFail++;else if(link.tr&&!c.custom)throw e}
+}
+async function loop(my){
+  let turn=0,lastProbe=0;
+  while(my===gen){
+    try{
+      if(paused){await sleep(200);continue}
+      if(!supported){ // adapter is up but the car was asleep
+        await read('ATRV');if(Date.now()-lastProbe>4000){const ok=await probe(my);lastProbe=Date.now();if(my===gen&&!ok)setState('noecu')}else await sleep(500);continue}
+      // fast sensors every cycle; slow ones two at a time, unless they have no recent value yet
+      const{fast,slow}=plan(),n=fast.length?Math.min(2,slow.length):slow.length,ids=new Set(fast);
+      for(const i of slow)if(!(fails[i]>2)&&!(vals[i]?.t>Date.now()-5000))ids.add(i);
+      for(let i=0;i<n;i++)ids.add(slow[turn++%slow.length]);
+      if(!ids.size){await sleep(250);continue}
+      for(const id of ids){if(my!==gen||paused)break;await read(id);await sleep(+S.delay)}
+      if(my!==gen)return;
+      if(busFail>8&&state==='live')setState('noecu');else if(!busFail&&state==='noecu')setState('live');
+      if(state==='noecu')await sleep(800);
+      if(rec.on)rec.push();
+    }catch(e){if(my===gen){dropped('Lost the adapter: '+e.message)}return}
+  }
+}
+setInterval(()=>{const t=Date.now();stamps=stamps.filter(x=>x>t-3000);if(state!=='off')$('#hz').textContent=(stamps.length/3).toFixed(1)+' Hz';dirty=true;rec.info()},500);
+
+/* ---------- shared UI ---------- */
+let tab='dash',dirty=true,toastT;
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3500)}
+function confirmBox(title,body,yes,danger){
+  const d=$('#dlg');$('#dlgT').textContent=title;$('#dlgB').textContent=body;$('#dlgYes').textContent=yes;$('#dlgYes').className=danger?'bad':'go';
+  d.returnValue='';d.showModal();$('#dlgNo').focus();
+  return new Promise(ok=>d.addEventListener('close',()=>ok(d.returnValue==='yes'),{once:true}));
+}
+$('#dlgNo').onclick=()=>$('#dlg').close('no');$('#dlgYes').onclick=()=>$('#dlg').close('yes');
+const sub={diag:'dtc',tools:'term'};
+function go(t,s){
+  tab=t;if(s)sub[t]=s;
+  $$('main>section').forEach(x=>x.hidden=x.id!=='t-'+t);
+  $$('#nav button').forEach(b=>b.dataset.tab===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  $$(`[data-seg="${t}"] button`).forEach(b=>{const on=b.dataset.sub===sub[t];b.setAttribute('aria-pressed',on);$('#s-'+b.dataset.sub).hidden=!on});
+  paused=t==='tools'&&sub.tools==='term'&&$('#pause').checked;
+  if(!s)scrollTo(0,0);dirty=true;autoLoad();
+}
+$('#nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.tab)};
+$$('[data-seg]').forEach(n=>n.onclick=e=>{const b=e.target.closest('button');if(b)go(n.dataset.seg,b.dataset.sub)});
+
+/* gauges and cards */
+const A0=150,SWEEP=240,pt=(r,f)=>{const a=(A0+SWEEP*f)*Math.PI/180;return[(100+r*Math.cos(a)).toFixed(1),(100+r*Math.sin(a)).toFixed(1)]};
+const arc=(r,a,b)=>`M${pt(r,a)}A${r} ${r} 0 ${(b-a)*SWEEP>180?1:0} 1 ${pt(r,b)}`;
+function gauge(c){
+  const k=conv(c).k,lo=c.min*k,hi=c.max*k,r=hi-lo,step=[.25,.5,1,2,5,10,20,25,40,50,100,1000,2000].find(s=>r/s<=7.01)||r/5;let t='';
+  for(let v=Math.ceil(lo/step)*step;v<=hi+1e-6;v+=step){const f=(v-lo)/r,a=pt(76,f),b=pt(70,f),l=pt(56,f);t+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/><text x="${l[0]}" y="${l[1]}">${step>=1000&&v?v/1000+'k':+v.toFixed(2)}</text>`}
+  let red='';if(c.lvl)for(let f=.5;f<1;f+=.005)if(c.lvl(c.min+f*(c.max-c.min))===2){red=`<path class="red" d="${arc(94,f,1)}"/>`;break}
+  return`<div class="gauge" data-ch="${c.id}"><svg viewBox="0 0 200 158" aria-hidden="true"><path class="trk" d="${arc(84,0,1)}"/><path class="fil" pathLength="100" d="${arc(84,0,1)}" stroke-dasharray="0 200"/>${red}${t}<text class="v" x="100" y="103">--</text><text class="u" x="100" y="131">${esc(conv(c).u)}</text></svg><div class="n">${esc(c.name)}</div></div>`;
+}
+const card=c=>`<div class="card" data-ch="${c.id}"><div class="n">${esc(c.name)}</div>${available(c)?`<div class="val"><span class="v">--</span><span class="u">${esc(conv(c).u)}</span></div>${c.text?'':'<div class="track"><i></i></div>'}<span class="flag"></span>`:'<p class="small mute" style="margin-top:8px">Not supported by this car</p>'}</div>`;
+function buildDash(){
+  $('#views').innerHTML=Object.entries(VIEWS).map(([k,v])=>`<button data-view="${k}" aria-pressed="${k===S.view}">${esc(v.name)}</button>`).join('');
+  const g=(VIEWS[S.view]||VIEWS.daily).g,ids=viewIds();
+  $('#gauges').innerHTML=g.map(i=>gauge(CH.get(i))).join('');
+  $('#cards').innerHTML=ids.filter(i=>!g.includes(i)).map(i=>card(CH.get(i))).join('')||(S.view==='pins'?'<p class="mute" style="grid-column:1/-1">Nothing pinned yet. Open Sensors and tap Pin on the readings you want here.</p>':'');
+  dirty=true;
+}
+$('#views').onclick=e=>{const b=e.target.closest('button');if(b){S.view=b.dataset.view;save();buildDash()}};
+
+function paint(){
+  const now=Date.now();
+  for(const el of $$(`#t-${tab} [data-ch]`)){
+    const c=CH.get(el.dataset.ch),x=vals[c.id],v=x?.v,num=typeof v==='number',V=el.querySelector('.v');if(!V)continue;
+    V.textContent=show(c,v);V.classList.toggle('txt',typeof v==='string');
+    el.classList.toggle('stale',!!x&&(state!=='live'||now-x.t>8000));
+    const l=num&&c.lvl?c.lvl(v):0;el.dataset.l=l;const f=el.querySelector('.flag');if(f)f.textContent=l?(l===2?'Alert':'Check'):'';
+    const h=el.querySelector('.raw');if(h)h.textContent=x?.raw||'';
+    if(num&&!c.text){
+      const cl=n=>Math.max(0,Math.min(1,(n-c.min)/(c.max-c.min))),zero=c.min<0&&c.unit!=='°C'?cl(0):0,p=cl(v),a=Math.min(p,zero)*100,w=Math.abs(p-zero)*100;
+      const bar=el.querySelector('.track i');if(bar){bar.style.left=a+'%';bar.style.width=w+'%'}
+      el.querySelector('.fil')?.setAttribute('stroke-dasharray',`0 ${a} ${w} 200`);
+    }
+  }
+}
+
+/* sensors list */
+const io=new IntersectionObserver(es=>es.forEach(e=>visiblePids[e.isIntersecting?'add':'delete'](e.target.dataset.ch)),{rootMargin:'80px'});
+const sensorIds=()=>['ATRV','BOOST','RAIL',...S.custom.map(c=>c.id),...(supported?[...supported].sort():[])].filter(i=>available(CH.get(i)));
+function buildPids(){
+  const q=$('#pidFind').value.toLowerCase(),ids=supported?sensorIds().filter(i=>(CH.get(i).name+' '+(CH.get(i).cmd||'')).toLowerCase().includes(q)):[];
+  $('#pidCount').textContent=supported?`${supported.size} PIDs reported by the car`:'Connect to list what the car supports.';
+  $('#rescan').disabled=!supported;io.disconnect();visiblePids.clear();
+  $('#pidList').hidden=!ids.length;
+  $('#pidList').innerHTML=ids.map(i=>{const c=CH.get(i),g=S.graph.some(x=>x.id===i);return`<div class="pid" data-ch="${i}"><div>${esc(c.name)}</div><div class="val"><span class="v">--</span><span class="u">${esc(conv(c).u)}</span></div><div class="hex">${esc(c.cmd||'Calculated')}${c.hdr?' @'+c.hdr:''} <span class="raw"></span></div><div class="acts"><button data-pin="${i}" aria-pressed="${S.pins.includes(i)}" aria-label="Pin ${esc(c.name)} to dashboard">Pin</button>${c.text?'':`<button data-gr="${i}" aria-pressed="${g}" aria-label="Graph ${esc(c.name)}">Graph</button>`}</div></div>`}).join('');
+  $$('#pidList .pid').forEach(n=>io.observe(n));dirty=true;
+}
+$('#pidFind').oninput=buildPids;
+$('#rescan').onclick=async e=>{e.target.disabled=true;await scan().catch(()=>{});e.target.disabled=false;toast(`Found ${supported?.size||0} PIDs`)};
+$('#pidList').onclick=e=>{
+  const p=e.target.dataset.pin,g=e.target.dataset.gr;
+  if(p){const on=!S.pins.includes(p);S.pins=on?[...S.pins,p]:S.pins.filter(x=>x!==p);save();buildDash();e.target.setAttribute('aria-pressed',on);toast(on?'Pinned. See My pins on the Live tab.':'Unpinned')}
+  if(g){const on=!S.graph.some(x=>x.id===g);if(on?addGraph(g):(rmGraph(g),true))e.target.setAttribute('aria-pressed',on)}
+};
+
+/* ---------- diagnostics panels ---------- */
+const panels={};
+function panel(id,title,btn,load,html){
+  const p=panels[id]={data:null,busy:false,err:'',draw(){
+    $('#s-'+id).innerHTML=`<div class="row head"><h2>${title}</h2><button data-load="${id}" ${p.busy||state==='off'?'disabled':''}>${p.busy?'Reading':btn}</button></div>`+
+      (p.err?`<p class="err" role="alert">${esc(p.err)}</p>`:'')+(p.data?html(p.data):p.busy?'<p class="mute">Reading from the car.</p>':p.err?'':'<p class="mute">Connect to the car to read this.</p>')},
+    async run(){if(p.busy||!link.tr)return;p.busy=true;p.err='';p.draw();try{p.data=await load()}catch(e){p.err=e.message}p.busy=false;p.draw()}};
+  p.draw();
+}
+document.addEventListener('click',e=>{const l=e.target.dataset?.load;if(l)panels[l].run();if(e.target.id==='clear')clearCodes()});
+function autoLoad(){const p=panels[tab==='diag'||tab==='tools'?sub[tab]:''];if(!p)return;p.draw();if(state==='live'&&!p.data&&!p.err)p.run()}
+const need=r=>{if(!r.good.length)throw Error(r.err==='NO DATA'?'The car sent no data for this request.':r.err);return r.good};
+const engine=g=>g.find(m=>/7E8$|F110$/.test(m.ecu))||g[0];
+const row=(a,b)=>`<div class="kv"><span>${a}</span><span>${b}</span></div>`;
+
+function codes(d){ // CAN replies start with a count byte; older protocols do not
+  const b=d.length%2?d.slice(1,1+d[0]*2):d,o=[];for(let i=0;i+1<b.length;i+=2)if(b[i]||b[i+1])o.push(dtc(b[i],b[i+1]));return o;
+}
+panel('dtc','Fault codes','Read codes',async()=>{
+  const out={};
+  for(const[k,c]of[['Confirmed','03'],['Pending','07'],['Permanent','0A']]){
+    const r=await ask(c);out[k]=r.good.length?r.good.flatMap(m=>codes(m.data).map(x=>({code:x,ecu:m.ecu}))):r.err;
+  }
+  const m=await ask('0101').catch(()=>null);out.mil=m?.good.length?!!(engine(m.good).data[0]&128):null;return out;
+},d=>{
+  const note={Confirmed:'Seen often enough to store.',Pending:'Seen recently, not yet confirmed.',Permanent:'Only the car can erase these, after its own checks pass.'};
+  return`<div class="stack"><p>${d.mil==null?'':d.mil?'<b class="warn">Check engine light is on.</b>':'<b class="ok">Check engine light is off.</b>'}</p>`+
+  ['Confirmed','Pending','Permanent'].map(k=>`<div><h3>${k}${Array.isArray(d[k])?` (${d[k].length})`:''}</h3><p class="mute small" style="margin-bottom:8px">${note[k]}</p><div class="list">${!Array.isArray(d[k])?`<p class="mute">Not available: ${esc(d[k])}</p>`:d[k].length?d[k].map(x=>`<div class="dtc"><b>${x.code}</b><span>${esc(dtcText(x.code))}${x.ecu?` <span class="hex mute small">${x.ecu}</span>`:''}</span></div>`).join(''):'<p class="ok">No codes</p>'}</div></div>`).join('')+
+  '<div><button class="bad" id="clear">Clear fault codes</button></div></div>';
+});
+async function clearCodes(){
+  const moving=vals['010D']?.v>0&&Date.now()-vals['010D'].t<1e4;
+  if(moving)return toast('Stop the car before clearing codes.');
+  if(!await confirmBox('Clear all fault codes?','This erases the stored and pending codes and the freeze frame, and resets the emissions readiness monitors. The monitors can take several days of driving to complete, and the car may fail an inspection until then.\n\nNote the codes first. Have the engine off and the ignition on.','Clear fault codes',true))return;
+  try{
+    const r=await ask('04',{timeout:6000,retries:0});if(!r.good.length)throw Error(r.err);
+    toast('Fault codes cleared');['ff','im','m6'].forEach(k=>{panels[k].data=null;panels[k].err=''});await panels.dtc.run();
+  }catch(e){toast('Not cleared. '+e.message+'. Try with the engine off and the ignition on.')}
+}
+
+panel('ff','Freeze frame','Read again',async()=>{
+  const c=engine(need(await ask('020200'))).data,code=w(c)?dtc(c[0],c[1]):null;if(!code)return{code};
+  const rows=[];
+  for(const b of[0,32,64]){
+    const r=await ask('02'+hx(b)+'00');if(!r.good.length)break;const list=unmap(engine(r.good).data,b);
+    for(const p of list){if(p%32===0||p===2)continue;const id='01'+hx(p);if(!CH.has(id))addPid(id);const x=await ask('02'+hx(p)+'00');if(x.good.length){const d=engine(x.good).data;rows.push([id,CH.get(id).decode(d),toHex(d)])}}
+    if(!list.includes(b+32))break;
+  }
+  return{code,rows};
+},d=>!d.code?'<p class="ok">No freeze frame stored. The car saves one when a confirmed fault turns up.</p>':
+  `<p style="margin-bottom:14px">Captured when <b class="num">${d.code}</b> was set: ${esc(dtcText(d.code))}</p><div class="list">${d.rows.map(([i,v,h])=>{const c=CH.get(i);return row(`${esc(c.name)}<br><span class="hex mute small">${i.slice(2)} ${h}</span>`,`<span class="num">${esc(show(c,v))} ${conv(c).u}</span>`)}).join('')}</div>`);
+
+panel('im','Readiness','Read again',async()=>{
+  const a=engine(need(await ask('0101'))).data,t=await ask('0141').catch(()=>null);return{a,t:t?.good.length?engine(t.good).data:null};
+},({a,t})=>{
+  const spark=['Catalyst','Heated catalyst','EVAP system','Secondary air','Particulate filter or A/C','O2 sensor','O2 sensor heater','EGR or variable valve timing'],
+  diesel=['NMHC catalyst','NOx aftertreatment','','Boost pressure','','Exhaust gas sensor','Particulate filter','EGR or variable valve timing'];
+  const get=b=>[...['Misfire','Fuel system','Components'].map((n,i)=>[n,b[1]>>i&1,b[1]>>(i+4)&1]),...(a[1]&8?diesel:spark).map((n,i)=>[n,b[2]>>i&1,b[3]>>i&1])].filter(x=>x[0]);
+  const st=x=>!x?'':!x[1]?'<span class="mute">N/A</span>':x[2]?'<span class="warn">Incomplete</span>':'<span class="ok">Complete</span>';
+  const A=get(a),T=t&&get(t),left=A.filter(x=>x[1]&&x[2]).length;
+  return`<p style="margin-bottom:14px">${left?`<b class="warn">${left} monitor${left>1?'s':''} still to complete.</b> Keep driving normally.`:'<b class="ok">All supported monitors are complete.</b>'} Check engine light is ${a[0]&128?'on':'off'}, with ${a[0]&127} confirmed code${(a[0]&127)===1?'':'s'}.</p>
+  <div class="list scroll" style="padding:0"><table style="padding:0"><thead><tr><th>Monitor</th><th>Since clear</th>${T?'<th>This trip</th>':''}</tr></thead><tbody>${A.map((x,i)=>`<tr><td>${x[0]}</td><td>${st(x)}</td>${T?`<td>${st(T[i])}</td>`:''}</tr>`).join('')}</tbody></table></div>`;
+});
+
+// SAE J1979 scaling ids: [factor, unit, offset]. Ids from 0x80 are signed.
+const UAS={0x01:[1,''],0x02:[.1,''],0x03:[.01,''],0x04:[.001,''],0x05:[.0000305,''],0x06:[.000305,''],0x07:[.25,'rpm'],0x08:[.01,'km/h'],0x09:[1,'km/h'],0x0A:[.122,'mV'],0x0B:[.001,'V'],0x0C:[.01,'V'],0x0D:[.00390625,'mA'],0x0E:[.001,'A'],0x0F:[.01,'A'],0x10:[1,'ms'],0x11:[100,'ms'],0x12:[1,'s'],0x13:[1,'mΩ'],0x14:[1,'Ω'],0x15:[1,'kΩ'],0x16:[.1,'°C',-40],0x17:[.01,'kPa'],0x18:[.0117,'kPa'],0x19:[.079,'kPa'],0x1A:[1,'kPa'],0x1B:[10,'kPa'],0x1C:[.01,'°'],0x1D:[.5,'°'],0x1E:[.0000305,'λ'],0x1F:[.05,'A/F'],0x20:[.00390625,''],0x21:[1,'mHz'],0x22:[1,'Hz'],0x23:[1,'kHz'],0x24:[1,'counts'],0x25:[1,'km'],0x26:[.1,'mV/ms'],0x27:[.01,'g/s'],0x28:[1,'g/s'],0x29:[.25,'Pa/s'],0x2A:[.001,'kg/h'],0x2B:[1,'switches'],0x2C:[.01,'g/cyl'],0x2D:[.01,'mg/stroke'],0x2F:[.01,'%'],0x30:[.001526,'%'],0x31:[.001,'L'],0x34:[1,'min'],0x35:[10,'ms'],0x81:[1,''],0x82:[.1,''],0x83:[.01,''],0x84:[.001,''],0x85:[.0000305,''],0x86:[.000305,''],0x8A:[.122,'mV'],0x8B:[.001,'V'],0x8C:[.01,'V'],0x8D:[.00390625,'mA'],0x8E:[.001,'A'],0x90:[1,'ms'],0x96:[.1,'°C'],0x99:[.1,'kPa'],0x9C:[.01,'°'],0x9D:[.5,'°'],0xA8:[1,'g/s'],0xA9:[.25,'Pa/s'],0xAF:[.01,'%'],0xB0:[.003052,'%'],0xB1:[2,'mV/s'],0xFD:[.001,'kPa'],0xFE:[.25,'Pa']};
+function mid(m){
+  if(m<=0x10)return`O2 sensor, bank ${Math.ceil(m/4)} sensor ${(m-1)%4+1}`;
+  if(m>=0x41&&m<=0x50)return`O2 sensor heater, bank ${Math.ceil((m-0x40)/4)} sensor ${(m-0x41)%4+1}`;
+  if(m>=0xA2&&m<=0xAD)return'Misfire, cylinder '+(m-0xA1);
+  return{0x21:'Catalyst, bank 1',0x22:'Catalyst, bank 2',0x31:'EGR, bank 1',0x35:'Variable valve timing, bank 1',0x36:'Variable valve timing, bank 2',0x39:'EVAP, fuel cap or large leak',0x3A:'EVAP, 0.090 in leak',0x3B:'EVAP, 0.040 in leak',0x3C:'EVAP, 0.020 in leak',0x3D:'EVAP, purge flow',0x61:'Heated catalyst, bank 1',0x71:'Secondary air',0x81:'Fuel system, bank 1',0x82:'Fuel system, bank 2',0x85:'Boost pressure control, bank 1',0xA1:'Misfire, all cylinders',0xB0:'Particulate filter, bank 1'}[m]||'Monitor '+hx(m);
+}
+panel('m6','Monitor tests','Read again',async()=>{
+  const mids=new Set(),out=[];
+  for(let b=0;b<=0xE0;b+=32){const r=await ask('06'+hx(b));if(!r.good.length){if(!b)need(r);break}let more=false;for(const m of r.good)for(const x of unmap(m.data.slice(1),b)){if(x%32)mids.add(x);else more=true}if(!more)break}
+  for(const m of[...mids].sort((a,b)=>a-b)){
+    const r=await ask('06'+hx(m));
+    for(const g of r.good)for(let i=0;i+8<g.data.length;i+=9){const d=g.data.slice(i,i+9),u=UAS[d[2]]||[1,'raw'],rd=k=>d[2]>=128?s16(w(d,k)):w(d,k),v=rd(3),lo=rd(5),hi=rd(7),f=x=>+(x*u[0]+(u[2]||0)).toFixed(3);
+      out.push({m:d[0],tid:d[1],v:f(v),lo:f(lo),hi:f(hi),u:u[1],ok:v>=lo&&v<=hi})}
+  }
+  return out;
+},d=>!d.length?'<p class="mute">The car reported no monitor tests.</p>':`<p class="mute" style="margin-bottom:14px">The car's own test results against its limits. A failed test can show up here before a fault code does.</p><div class="list scroll"><table style="padding:0"><thead><tr><th>Test</th><th class="r">Result</th><th class="r">Limits</th><th></th></tr></thead><tbody>${d.map(t=>`<tr><td>${mid(t.m)}<br><span class="hex mute small">${hx(t.m)} ${hx(t.tid)}</span></td><td class="num">${t.v} ${t.u}</td><td class="num">${t.lo} to ${t.hi}</td><td class="${t.ok?'ok':'err'}">${t.ok?'Pass':'Fail'}</td></tr>`).join('')}</tbody></table></div>`);
+
+panel('car','Vehicle','Read again',async()=>{
+  const o={vin:'',cal:[],cvn:[],ecu:[]},get=async p=>(await ask('09'+p,{timeout:Math.max(4000,S.timeout)}).catch(()=>({good:[]}))).good;
+  for(const m of await get('02'))o.vin||=ascii(m.data.slice(1));
+  for(const m of await get('0A'))o.ecu.push(ascii(m.data.slice(1)));
+  for(const m of await get('04'))for(let i=1;i+15<m.data.length;i+=16)o.cal.push(ascii(m.data.slice(i,i+16)));
+  for(const m of await get('06'))for(let i=1;i+3<m.data.length;i+=4)o.cvn.push(toHex(m.data.slice(i,i+4)));
+  if(!o.vin&&!o.cal.length&&!o.cvn.length&&!o.ecu.length)throw Error('The car sent no vehicle information.');return o;
+},o=>{const l=a=>a.length?a.map(x=>`<div class="num">${esc(x)}</div>`).join(''):'<span class="mute">Not reported</span>';
+  return`<div class="list">${row('VIN',l(o.vin?[o.vin]:[]))}${row('Control units',l(o.ecu))}${row('Calibration IDs (CALID)',l(o.cal))}${row('Verification numbers (CVN)',l(o.cvn))}</div>`});
+
+/* ---------- graph ---------- */
+const COL=['#0ea5c0','#d97706','#8b5cf6','#10a171'],cv=$('#chart');let cursor=null;
+S.graph=S.graph.filter(g=>CH.has(g.id)).slice(0,4);
+function addGraph(id){
+  if(S.graph.some(g=>g.id===id))return true;
+  if(S.graph.length>3){toast('The graph holds 4 sensors. Remove one first.');return false}
+  S.graph.push({id,slot:[0,1,2,3].find(s=>!S.graph.some(g=>g.slot===s))});save();buildGraph();toast('Added to graph');return true;
+}
+function rmGraph(id){S.graph=S.graph.filter(g=>g.id!==id);save();buildGraph()}
+function buildGraph(){
+  $('#chips').innerHTML=S.graph.map(g=>`<button class="chip" data-rm="${g.id}" aria-label="Remove ${esc(CH.get(g.id).name)}"><i style="background:${COL[g.slot]}"></i>${esc(CH.get(g.id).name)} ✕</button>`).join('')||'<p class="mute">Add 2 to 4 sensors to compare them.</p>';
+  const ids=(supported?sensorIds():['ATRV','BOOST','RAIL','010C','010D','0104','0105','010B','0111',...S.custom.map(c=>c.id)]).filter(i=>!CH.get(i).text&&!S.graph.some(g=>g.id===i));
+  $('#addCh').innerHTML='<option value="">Add a sensor</option>'+ids.map(i=>`<option value="${i}">${esc(CH.get(i).name)}</option>`).join('');
+}
+$('#addCh').onchange=e=>{if(e.target.value)addGraph(e.target.value)};
+$('#chips').onclick=e=>{const b=e.target.closest('[data-rm]');if(b)rmGraph(b.dataset.rm)};
+const setCur=e=>cursor=e.clientX-cv.getBoundingClientRect().left;
+cv.onpointermove=setCur;cv.onpointerdown=setCur;cv.onpointerleave=cv.onpointercancel=()=>cursor=null;
+/* One lane per sensor on a shared time axis: unlike units never share a scale. */
+function draw(){
+  const n=S.graph.length,W=cv.clientWidth,L=innerWidth<900?128:150,Hh=n*L+(n?22:0),d=devicePixelRatio||1;
+  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(Hh*d)){cv.width=Math.round(W*d);cv.height=Math.round(Hh*d);cv.style.height=Hh+'px'}
+  if(!n)return;
+  const x=cv.getContext('2d'),span=+$('#span').value*1e3,x0=8,x1=W-52;x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,W,Hh);
+  const end=state==='live'?Date.now():Math.max(...S.graph.map(g=>hist[g.id]?.at(-1)?.[0]||0))||Date.now(),X=t=>x1-(end-t)/span*(x1-x0);
+  const cur=cursor!=null?Math.max(x0,Math.min(x1,cursor)):null,ct=cur!=null?end-(x1-cur)/(x1-x0)*span:null;
+  const ui=getComputedStyle(document.body).fontFamily,mono='ui-monospace,"SF Mono",Consolas,Menlo,monospace';
+  S.graph.forEach((g,k)=>{
+    const c=CH.get(g.id),h=hist[g.id]||[],y0=k*L+34,y1=(k+1)*L-10,cc=conv(c);
+    let i=h.findIndex(p=>p[0]>=end-span);const pts=i<0?[]:h.slice(Math.max(0,i-1));
+    let lo=Infinity,hi=-Infinity;for(const p of pts){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1])}
+    if(!pts.length){lo=c.min;hi=c.max}
+    const minSpan=(c.max-c.min)*.06||1;if(hi-lo<minSpan){const m=(hi+lo)/2;lo=m-minSpan/2;hi=m+minSpan/2}
+    const pad=(hi-lo)*.06;lo=lo>=c.min?Math.max(c.min,lo-pad):lo-pad;hi=hi<=c.max?Math.min(c.max,hi+pad):hi+pad;const Y=v=>y1-(v-lo)/(hi-lo)*(y1-y0);
+    x.lineWidth=1;x.strokeStyle='rgba(255,255,255,.09)';x.fillStyle='#9aa9ba';x.font='12px '+mono;x.textAlign='left';x.textBaseline='middle';
+    for(const f of[0,.5,1]){const v=lo+(hi-lo)*f,y=Math.round(Y(v))+.5;x.beginPath();x.moveTo(x0,y);x.lineTo(x1,y);x.stroke();x.fillText((v*cc.k).toFixed(cc.dec),x1+6,y)}
+    x.save();x.beginPath();x.rect(x0,y0-3,x1-x0+3,y1-y0+6);x.clip();x.strokeStyle=COL[g.slot];x.lineWidth=2;x.lineJoin='round';x.beginPath();
+    pts.forEach((p,j)=>j&&p[0]-pts[j-1][0]<8000?x.lineTo(X(p[0]),Y(p[1])):x.moveTo(X(p[0]),Y(p[1])));x.stroke();x.restore();
+    let sh=vals[g.id]?.v;
+    if(ct!=null&&pts.length){const p=pts.reduce((a,b)=>Math.abs(b[0]-ct)<Math.abs(a[0]-ct)?b:a);sh=p[1];x.fillStyle=COL[g.slot];x.strokeStyle='#0b0f14';x.lineWidth=2;x.beginPath();x.arc(X(p[0]),Y(p[1]),5,0,7);x.fill();x.stroke()}
+    x.fillStyle=COL[g.slot];x.fillRect(x0,k*L+14,12,4);x.fillStyle='#9aa9ba';x.font='14px '+ui;x.fillText(c.name,x0+20,k*L+16);
+    x.textAlign='right';x.fillStyle='#eef4fa';x.font='600 17px '+mono;x.fillText(available(c)?show(c,sh)+' '+cc.u:'Not supported',W-2,k*L+16);
+  });
+  x.fillStyle='#9aa9ba';x.font='12px '+mono;x.textBaseline='middle';const lab=s=>s?'-'+(s>=60?s/60+' min':s+' s'):'now';
+  [1,.5,0].forEach((f,i)=>{x.textAlign=['left','center','right'][i];x.fillText(lab(f*span/1e3),x1-f*(x1-x0),Hh-10)});
+  if(cur!=null){x.strokeStyle='rgba(255,255,255,.45)';x.lineWidth=1;x.beginPath();x.moveTo(cur,26);x.lineTo(cur,Hh-20);x.stroke()}
+}
+
+/* ---------- recorder ---------- */
+const rec={on:false,ids:[],rows:[],t0:0,t1:0,saved:true,sim:false,
+  push(){const now=Date.now();if(state!=='live')return;this.rows.push([now,...this.ids.map(i=>vals[i]&&now-vals[i].t<1e4?vals[i].v:null)]);this.saved=false},
+  info(){
+    const s=Math.floor(((this.on?Date.now():this.t1)-this.t0)/1000),p=n=>String(n).padStart(2,'0');
+    $('#recInfo').innerHTML=this.t0?`<span class="num">${p(s/3600|0)}:${p((s/60|0)%60)}:${p(s%60)}</span>, <span class="num">${this.rows.length}</span> samples, ${this.ids.length} sensors`:'Records the graph and the current dashboard view.';
+    $('#csv').disabled=$('#json').disabled=!this.rows.length;
+  }};
+$('#rec').onclick=async()=>{
+  if(rec.on){rec.on=false;rec.t1=Date.now()}
+  else{
+    if(state!=='live')return toast('Connect to the car first.');
+    if(!rec.saved&&!await confirmBox('Replace the last recording?','It has not been exported and will be lost.','Start new recording',true))return;
+    Object.assign(rec,{on:true,rows:[],t0:Date.now(),saved:true,sim:!!link.tr?.sim,ids:[...new Set([...S.graph.map(g=>g.id),...viewIds()])].filter(i=>available(CH.get(i))&&!CH.get(i).text)});
+  }
+  $('#rec').textContent=rec.on?'Stop recording':'Start recording';$('#rec').className=rec.on?'bad':'go';rec.info();
+};
+const out=(i,v)=>v==null?null:+(v*conv(CH.get(i)).k).toFixed(4);
+function csvText(){
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  return['time,elapsed_s,'+rec.ids.map(i=>q(`${CH.get(i)?.name} (${conv(CH.get(i)).u})`)).join(','),
+    ...rec.rows.map(r=>[new Date(r[0]).toISOString(),((r[0]-rec.t0)/1000).toFixed(2),...r.slice(1).map((v,k)=>out(rec.ids[k],v)??'')].join(','))].join('\r\n');
+}
+const jsonText=()=>JSON.stringify({vehicle:'2024 Geely Coolray SX11',source:rec.sim?'simulator':'car',started:new Date(rec.t0).toISOString(),
+  channels:rec.ids.map(i=>({id:i,name:CH.get(i).name,unit:conv(CH.get(i)).u})),samples:rec.rows.map(r=>({t:r[0],values:r.slice(1).map((v,k)=>out(rec.ids[k],v))}))},null,1);
+async function saveFile(text,ext,type){
+  const name=`coolray-${rec.sim?'demo-':''}${new Date(rec.t0).toISOString().slice(0,16).replace(/[:T]/g,'-')}.${ext}`,f=new File([text],name,{type});
+  if(isIOS&&navigator.canShare?.({files:[f]})){ // iOS in-app browsers often ignore download links
+    try{await navigator.share({files:[f]});rec.saved=true;return}catch(e){if(e.name==='AbortError')return}
+  }
+  const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(f),download:name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);rec.saved=true;
+}
+$('#csv').onclick=()=>saveFile(csvText(),'csv','text/csv');$('#json').onclick=()=>saveFile(jsonText(),'json','application/json');
+addEventListener('beforeunload',e=>{if(!rec.saved)e.preventDefault()});
+
+/* ---------- terminal ---------- */
+const logs=[];let termH='';
+function logNode(l){const d=document.createElement('div');d.className=l.dir;const t=document.createElement('time');t.textContent=l.t;d.append(t,(l.dir==='tx'?'> ':'')+l.text);return d}
+function addLog(dir,text,src){
+  const d=new Date(),l={dir,text,poll:src==='poll',t:d.toTimeString().slice(0,8)+'.'+String(d.getMilliseconds()).padStart(3,'0')};
+  logs.push(l);if(logs.length>1500)logs.splice(0,500);
+  if(l.poll&&!$('#showPoll').checked)return;
+  const b=$('#log'),end=b.scrollHeight-b.scrollTop-b.clientHeight<40;b.append(logNode(l));while(b.childElementCount>600)b.firstChild.remove();if(end)b.scrollTop=b.scrollHeight;
+}
+$('#showPoll').onchange=()=>{$('#log').replaceChildren(...logs.filter(l=>!l.poll||$('#showPoll').checked).slice(-600).map(logNode));$('#log').scrollTop=1e9};
+$('#pause').onchange=()=>go('tools');
+$('#logClear').onclick=()=>{logs.length=0;$('#log').replaceChildren()};
+$('#logCopy').onclick=()=>navigator.clipboard.writeText($$('#log>div').map(d=>d.className.toUpperCase()+' '+d.textContent).join('\n')).then(()=>toast('Log copied'),()=>toast('This browser blocked copying.'));
+$('#quickCmds').innerHTML=['ATI','ATRV','ATDP','0100','03','0902','ATSH7E1','ATSH7DF'].map(c=>`<button data-c="${c}" class="num">${c}</button>`).join('');
+$('#quickCmds').onclick=e=>{if(e.target.dataset.c)term(e.target.dataset.c)};
+$('#termForm').onsubmit=e=>{e.preventDefault();const i=$('#termIn');term(i.value);i.select()};
+async function term(raw){
+  const c=raw.toUpperCase().replace(/\s/g,'');if(!c)return;
+  if(!link.tr)return toast('Connect to an adapter first.');
+  if(!/^(AT[!-~]+|([0-9A-F]{2})+[0-9A-F]?)$/.test(c))return toast('Enter an AT command or hex digits.');
+  // anything outside the read-only services can change the car or the adapter
+  if(!/^(AT(?!PP|BRD)|01|02|03|05|06|07|09|0A|19|1A|21|22|3E)/.test(c)&&!await confirmBox('Send '+c+'?',c==='04'?'This clears all fault codes, freeze frame data and readiness monitors.':'This command can change settings in the car or adapter, not only read them. Never send it while driving.','Send command',true))return;
+  const m=/^ATSH([0-9A-F]+)$/.exec(c);
+  try{
+    const r=await send(c,{hdr:c.startsWith('AT')?undefined:termH||undefined,src:'term',retries:0,timeout:Math.max(5000,S.timeout)});
+    if(m&&/OK/.test(r)){termH=m[1];$('#termHdr').textContent=termH}
+    if(/^AT(Z|D|WS|SP.|TP.)$/.test(c)){termH='';$('#termHdr').textContent='7DF';
+      if(/Z|D|WS/.test(c)){const my=gen;await initElm(false);if(!await probe(my)&&my===gen)setState('noecu')}
+      else{link.proto=/([1-9A])\s*$/.exec((await send('ATDPN')).trim())?.[1]||'6';if(state==='live')setState('live')}}
+  }catch(e){toast(e.message)}
+}
+
+/* ---------- custom PIDs ---------- */
+const cf=$('#custForm');let editing=null;
+function readForm(){
+  const h=n=>cf.elements[n].value.toUpperCase().replace(/\s|^ATSH/g,'');
+  return{id:editing||'C'+Date.now(),name:cf.elements.name.value.trim(),hdr:h('hdr').replace(/^ATSH/,''),cmd:h('cmd'),formula:cf.elements.formula.value.trim(),unit:cf.elements.unit.value.trim(),min:+cf.elements.min.value,max:+cf.elements.max.value};
+}
+const custErr=m=>{$('#custErr').textContent=m||'';$('#custErr').hidden=!m};
+function editCust(c){
+  editing=c?.id||null;cf.reset();custErr();$('#custOut').textContent='';
+  if(c){for(const k of['name','hdr','cmd','formula','unit','min','max'])cf.elements[k].value=c[k];cf.elements.pin.checked=S.pins.includes(c.id);cf.scrollIntoView()}
+  $('#custTitle').textContent=c?'Edit custom PID':'Add a custom PID';$('#custCancel').hidden=!c;
+}
+cf.onsubmit=e=>{
+  e.preventDefault();const c=readForm();
+  try{CH.set(c.id,customChannel(c))}catch(x){return custErr(x.message)}
+  const i=S.custom.findIndex(x=>x.id===c.id);i<0?S.custom.push(c):S.custom[i]=c;
+  S.pins=S.pins.filter(p=>p!==c.id);if(cf.elements.pin.checked)S.pins.push(c.id);
+  delete vals[c.id];delete hist[c.id];delete fails[c.id];save();editCust();buildAll();toast('Saved '+c.name);
+};
+$('#custCancel').onclick=()=>editCust();
+$('#custTest').onclick=async()=>{
+  custErr();$('#custOut').textContent='';
+  try{const c=customChannel(readForm());if(!link.tr)throw Error('Connect to the car to test this PID.');const r=await ask(c.cmd,{hdr:c.hdr||undefined});if(!r.good.length)throw Error(r.err);
+    const d=r.good[0].data,v=c.decode(d);$('#custOut').textContent=(isFinite(v)?v.toFixed(2)+' '+c.unit:'Formula needs more bytes')+' from '+toHex(d)}
+  catch(e){custErr(e.message)}
+};
+function buildCust(){
+  $('#custList').hidden=!S.custom.length;
+  $('#custList').innerHTML=S.custom.map(c=>`<div class="pid"><div>${esc(c.name)}<div class="hex">${esc(c.cmd)} @${esc(c.hdr||'7DF')}, ${esc(c.formula)}</div></div><div class="acts"><button data-ed="${esc(c.id)}">Edit</button><button data-del="${esc(c.id)}">Delete</button></div></div>`).join('');
+}
+$('#custList').onclick=async e=>{
+  const c=S.custom.find(x=>x.id===(e.target.dataset.ed||e.target.dataset.del));if(!c)return;
+  if(e.target.dataset.ed)return editCust(c);
+  if(rec.ids.includes(c.id)&&(rec.on||!rec.saved))return toast('This PID is in the current recording. Stop and export it first.');
+  if(!await confirmBox('Delete '+c.name+'?','It is also removed from the dashboard and graph.','Delete PID',true))return;
+  S.custom=S.custom.filter(x=>x!==c);S.pins=S.pins.filter(x=>x!==c.id);S.graph=S.graph.filter(g=>g.id!==c.id);if(rec.ids.includes(c.id))Object.assign(rec,{ids:[],rows:[],t0:0});CH.delete(c.id);if(editing===c.id)editCust();save();buildAll();
+};
+
+/* ---------- settings, wake lock, startup ---------- */
+$$('[data-set]').forEach(i=>{const k=i.dataset.set,box=i.type==='checkbox';box?i.checked=S[k]:i.value=S[k];
+  i.oninput=()=>{let v=box?i.checked:i.value;
+    if(['delay','timeout','retries','baud'].includes(k))v=+v;if(k==='timeout'&&!(v>=500&&v<=10000))return;
+    S[k]=v;save();$('#delayV').textContent=S.delay;
+    if(k==='press')buildAll();if(k==='headers'&&link.tr)applyHeaders().catch(()=>{})}});
+$('#delayV').textContent=S.delay;
+
+let wakeOn=false,lock=null;
+async function applyWake(){
+  try{
+    if(navigator.wakeLock){if(wakeOn&&!document.hidden)lock=await navigator.wakeLock.request('screen');else if(!wakeOn){await lock?.release();lock=null}}
+    else if(navigator.bluetooth?.setScreenDimEnabled)navigator.bluetooth.setScreenDimEnabled(!wakeOn); // Bluefy's own switch
+    else throw 0;
+  }catch{if(wakeOn&&!document.hidden){wakeOn=false;toast('This browser cannot keep the screen on. Change Auto-Lock in your phone settings.')}}
+  $('#wake').setAttribute('aria-pressed',wakeOn);
+}
+$('#wake').onclick=async()=>{wakeOn=!wakeOn;await applyWake();if(wakeOn)toast('The screen will stay on')};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&wakeOn)applyWake()});
+
+function blockedText(){
+  return isIOS?'Safari and Edge on iPhone cannot use Bluetooth adapters. Open this page’s https address in the free Bluefy browser, or try the simulator here.'
+    :!isSecureContext?'Bluetooth needs a secure page. Open this file directly, or from an https address.'
+    :'This browser has no Web Bluetooth. Use Microsoft Edge or Chrome, or try the simulator.';
+}
+if(!navigator.bluetooth){$('#bannerText').textContent=blockedText();$('#banner').hidden=false}
+if(!navigator.serial)$('#baudBox').hidden=$('[data-conn=serial]').hidden=true;
+$('#bannerX').onclick=()=>$('#banner').hidden=true;
+$$('[data-conn]').forEach(b=>b.onclick=()=>connect(b.dataset.conn));
+$('#quick').onclick=()=>{
+  if(state!=='off'){const tr=last;dropped();try{tr?.close()}catch{}opening=false}
+  else if(last)connect(null,last);else{go('dash');$('[data-conn]').focus()}
+};
+function buildAll(){buildDash();buildPids();buildGraph();buildCust()}
+buildAll();go('dash');rec.info();
+let lastPaint=0;
+(function frame(t){if(dirty&&t-lastPaint>90){dirty=false;lastPaint=t;paint()}if(tab==='graph')draw();requestAnimationFrame(frame)})(0);
+</script>
+</body>
+</html>
